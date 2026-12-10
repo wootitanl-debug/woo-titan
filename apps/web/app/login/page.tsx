@@ -1,0 +1,3 @@
+export default function LoginPreview() {
+  return <main className="shell"><header className="topbar"><a href="/">← Home</a><strong>WOO TITAN</strong></header><section className="hero"><p className="eyebrow">ACCOUNT ACCESS PREVIEW</p><h1>Player <span>Login</span></h1><div className="panel"><p>Login is a visual placeholder only. Authentication has not been implemented.</p><label>Mobile number<input disabled placeholder="Coming in a later development phase" /></label><label>Password<input disabled type="password" placeholder="Not active" /></label><button disabled>Login unavailable in preview</button></div></section></main>;
+}
