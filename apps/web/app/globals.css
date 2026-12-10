@@ -1,0 +1,21 @@
+* { box-sizing: border-box; }
+html, body { margin: 0; min-height: 100%; background: #080d18; color: #f5f2e9; font-family: Arial, Helvetica, sans-serif; }
+body { background: radial-gradient(ellipse at 50% 15%, #17243a 0%, #080d18 58%); }
+.shell { min-height: 100vh; padding: 24px; display: flex; flex-direction: column; }
+.topbar { max-width: 1100px; width: 100%; margin: 0 auto; display: flex; align-items: center; gap: 12px; letter-spacing: 2px; }
+.topbar a { color: #e6c36a; text-decoration: none; }
+.mark { width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; color: #101521; font-weight: 900; background: linear-gradient(135deg,#f5dc91,#b9872c); }
+.status { margin-left: auto; color: #b9a36b; font-size: 10px; letter-spacing: 1px; }
+.hero { width: 100%; max-width: 720px; margin: auto; padding: 72px 0; text-align: center; }
+.eyebrow { color: #d4ad54; letter-spacing: 4px; font-size: 12px; }
+h1 { font-size: clamp(48px, 9vw, 82px); margin: 12px 0; letter-spacing: -3px; }
+h1 span { color: #e2bd63; }
+.intro { color: #b7c0d0; font-size: 18px; }
+.panel { margin: 42px auto 0; padding: 28px; max-width: 560px; text-align: left; border: 1px solid #35435a; border-radius: 20px; background: #111a2a; box-shadow: 0 20px 70px #0006; }
+.panel h2 { color: #e6c36a; }
+.panel p { color: #bac4d4; line-height: 1.6; }
+.panel a, button { display: inline-block; margin-top: 12px; padding: 12px 18px; border-radius: 10px; background: linear-gradient(135deg,#f1d58b,#bd8b32); color: #141a25; text-decoration: none; font-weight: 700; border: 0; }
+label { display: block; margin: 18px 0; color: #d9dfea; }
+input { display: block; width: 100%; margin-top: 8px; padding: 12px; border-radius: 8px; border: 1px solid #46546b; background: #0b1220; color: white; }
+button:disabled { opacity: .55; }
+footer { text-align: center; color: #718096; font-size: 12px; padding: 20px; }
