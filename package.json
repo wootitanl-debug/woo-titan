@@ -1,0 +1,9 @@
+{
+  "name": "woo-titan",
+  "private": true,
+  "packageManager": "pnpm@9.15.0",
+  "scripts": {
+    "dev:web": "pnpm --filter @woo-titan/web dev",
+    "dev:api": "pnpm --filter @woo-titan/api dev"
+  }
+}
