@@ -1,12 +1,12 @@
--- Woo Titan Migration 008: Withdrawal Reservation State Hardening
--- Development safeguard migration. Does NOT implement the full atomic BC
--- reservation/approval/release workflow; that requires backend procedures.
 BEGIN;
 
--- A reservation must be unresolved while RESERVED and must point to a
--- posted, matching ledger transaction once CONSUMED or RELEASED.
+-- Remove the legacy constraint if it exists.
 ALTER TABLE finance.withdrawal_reservations
     DROP CONSTRAINT IF EXISTS withdrawal_reservations_check;
+
+-- Make this migration safe to rerun: replace the constraint if it already exists.
+ALTER TABLE finance.withdrawal_reservations
+    DROP CONSTRAINT IF EXISTS withdrawal_reservations_resolution_state_check;
 
 ALTER TABLE finance.withdrawal_reservations
     ADD CONSTRAINT withdrawal_reservations_resolution_state_check
