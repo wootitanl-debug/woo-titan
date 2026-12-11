@@ -1,0 +1,27 @@
+
+/* Woo Titan authentication screens */
+.wt-auth-app{min-height:100vh}
+.wt-back{font-size:12px;color:#d5deeb;display:flex;align-items:center;gap:5px}
+.wt-header-spacer{width:52px}
+.wt-auth-wrap{width:100%;max-width:430px;margin:34px auto 30px;text-align:center}
+.wt-auth-emblem{width:54px;height:54px;border-radius:17px;margin:0 auto 19px;display:grid;place-items:center;background:linear-gradient(145deg,#ffe6a5,#b77b29);color:#17120a;font:900 30px Manrope;box-shadow:0 8px 28px #c18b3b35}
+.wt-auth-wrap h1{font:800 clamp(30px,8vw,39px) Manrope;margin:0;letter-spacing:-1.2px}
+.wt-auth-wrap h1 span{color:var(--gold)}
+.wt-auth-subtitle{font-size:12px;color:var(--muted);line-height:1.6;margin:10px 0 22px}
+.wt-auth-card{text-align:left;padding:21px 17px;border:1px solid var(--line);border-radius:17px;background:linear-gradient(145deg,#17243a,#101827);box-shadow:0 14px 35px #0003}
+.wt-field-label{display:block;font-size:11px;font-weight:700;color:#d9e0eb;margin:0 0 8px}
+.wt-field{width:100%;height:46px;padding:0 13px;border:1px solid #344158;border-radius:10px;background:#0c1524;color:#f5f3ed;outline:none;font:12px 'DM Sans',sans-serif;margin-bottom:17px}
+.wt-field::placeholder{color:#68778e}
+.wt-field:focus{border-color:var(--gold)}
+.wt-password-wrap{position:relative}
+.wt-password-wrap .wt-field{padding-right:58px}
+.wt-show-password{position:absolute;right:10px;top:12px;border:0;background:none;color:var(--gold2);font-size:10px;font-weight:700}
+.wt-auth-submit{width:100%;height:47px;border:0;border-radius:10px;background:linear-gradient(110deg,#f4d58f,#c58b39);color:#201707;font-size:11px;font-weight:900;letter-spacing:.5px;opacity:.65;cursor:not-allowed}
+.wt-auth-notice{font-size:10px;color:#91a0b7;line-height:1.6;text-align:center;margin:13px 3px 0}
+.wt-auth-switch{font-size:11px;color:#aab6c8;margin:20px 0}
+.wt-auth-switch a{color:var(--gold2);font-weight:800}
+.wt-auth-legal{font-size:9px;color:#65748a;line-height:1.6}
+.wt-register-wrap{margin-top:25px}
+.wt-terms{display:flex;align-items:flex-start;gap:9px;font-size:10px;line-height:1.5;color:#aab6c8;margin:0 0 17px}
+.wt-terms input{accent-color:#d7a64f;margin:1px 0 0}
+@media(min-width:650px){.wt-auth-wrap{margin-top:48px}.wt-auth-card{padding:25px}}
