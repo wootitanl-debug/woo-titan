@@ -3,6 +3,7 @@ import "./globals.css";
 import "./reference-styles/game-pdf-match.css";
 import "./reference-styles/wallet-subpage.css";
 import "./reference-styles/home-lobby.css";
+import "./reference-styles/auth.css";
 
 export const metadata: Metadata = {
   title: "Woo Titan",
