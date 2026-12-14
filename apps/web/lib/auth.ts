@@ -30,7 +30,6 @@ export function normalizeMobile(value: string): string | null {
   const compact = value.trim().replace(/[\s().-]/g, "");
   let normalized = compact;
 
-  // Ten-digit Indian mobile numbers are accepted as +91 numbers.
   if (/^[6-9]\d{9}$/.test(compact)) {
     normalized = `+91${compact}`;
   } else if (/^91[6-9]\d{9}$/.test(compact)) {
@@ -110,11 +109,29 @@ export function clearSessionCookie(response: NextResponse): void {
   });
 }
 
+/**
+ * Check the browser Origin against the public host seen by the reverse proxy.
+ * On Render, request.url can reflect an internal/proxied URL, so comparing it
+ * directly with Origin can reject legitimate same-origin browser requests.
+ * Render's forwarded host/protocol headers describe the public request.
+ */
 export function hasSameOrigin(request: NextRequest): boolean {
-  const origin = request.headers.get("origin");
-  if (!origin) return false;
+  const originHeader = request.headers.get("origin");
+  if (!originHeader || originHeader === "null") return false;
+
   try {
-    return new URL(origin).origin === new URL(request.url).origin;
+    const origin = new URL(originHeader);
+    const forwardedHost = request.headers.get("x-forwarded-host")?.split(",")[0]?.trim();
+    const host = forwardedHost || request.headers.get("host");
+    if (!host) return false;
+
+    const forwardedProto = request.headers.get("x-forwarded-proto")?.split(",")[0]?.trim();
+    const expectedProtocol = forwardedProto
+      ? `${forwardedProto.replace(/:$/, "")}:`
+      : new URL(request.url).protocol;
+
+    return origin.host.toLowerCase() === host.toLowerCase() &&
+      origin.protocol === expectedProtocol;
   } catch {
     return false;
   }
@@ -150,8 +167,6 @@ export function consumeRateLimit(
 }
 
 export function requestRateKey(request: NextRequest): string {
-  // Render supplies these proxy headers. This key is used only for throttling,
-  // never as an authentication identity or authorization input.
   const ip =
     request.headers.get("x-real-ip") ||
     request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
