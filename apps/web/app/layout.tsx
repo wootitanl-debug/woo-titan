@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import "./globals.css";
-import PlayerNavigation from "./components/PlayerNavigation";
+import "./reference-styles/game-pdf-match.css";
+import "./reference-styles/wallet-subpage.css";
 
 export const metadata: Metadata = {
   title: "Woo Titan",
@@ -10,10 +11,7 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="en">
-      <body>
-        {children}
-        <PlayerNavigation />
-      </body>
+      <body>{children}</body>
     </html>
   );
 }
