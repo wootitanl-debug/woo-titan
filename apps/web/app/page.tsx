@@ -3,80 +3,95 @@
 import Link from "next/link";
 import { useState } from "react";
 
-const shortcuts = [
-  ["◉", "Play WinGo", "Start a round", "/play", "gold"],
-  ["◆", "Wallet", "Balance & activity", "/profile", "mint"],
-  ["♧", "Invite friends", "Referral centre", "/profile", "blue"],
-  ["▤", "Results", "Rounds & charts", "/play#history", "rose"],
-];
-
-const cards = [
-  ["WOO TITAN COMMUNITY", "Invite & celebrate", "Share your invitation and follow your referral activity.", "Explore referrals", "/profile", "community"],
-  ["PLAYER CENTRE", "Your wallet, at a glance", "Review balance, requests and transaction history.", "Open wallet", "/profile", "wallet"],
-  ["LIVE GAME MODES", "Ready for the next round?", "Choose 30 sec, 1 min, 3 min or 5 min WinGo.", "Enter game", "/play", "game"],
-  ["ROUND TRACKER", "Follow the latest results", "Check settled rounds and explore the chart.", "View results", "/play#history", "tracker"],
-];
-
 export default function Home() {
   const [menuOpen, setMenuOpen] = useState(false);
+
   return (
-    <main className="wt-app home-page">
-      <header className="wt-header home-header">
-        <button className="wt-icon-button" aria-label="Open menu" onClick={() => setMenuOpen(true)}>☰</button>
-        <Link href="/" className="wt-brand"><span className="wt-brand-mark">W</span><span>WOO<b>TITAN</b></span></Link>
-        <Link href="/profile" className="wt-notification" aria-label="Notifications">♧<i /></Link>
+    <div className="wingo-home">
+      <header className="home-topbar">
+        <button className="home-icon-button" id="homeMenuButton" aria-label="Open menu" onClick={() => setMenuOpen(true)}>☰</button>
+        <Link className="home-brand" href="/" aria-label="Woo Titan home">
+          <span className="brand-mark">W</span>
+          <span>WOO<span className="home-brand-accent">TITAN</span></span>
+        </Link>
+        <Link className="home-inbox" href="/profile" aria-label="Notifications">♧<i /></Link>
       </header>
 
-      {menuOpen && <div className="drawer-backdrop" onClick={() => setMenuOpen(false)}>
-        <nav className="wt-drawer" onClick={e => e.stopPropagation()}>
-          <button className="wt-close" onClick={() => setMenuOpen(false)}>×</button>
-          <div className="wt-drawer-brand">WOO TITAN</div>
-          {[["Home","/"],["Play WinGo","/play"],["Wallet","/profile"],["Invite Friends","/profile"],["Results","/play#history"],["Login / Register","/login"]].map(([label,href]) =>
-            <Link key={label} href={href} onClick={() => setMenuOpen(false)}>{label}<span>›</span></Link>
-          )}
-        </nav>
-      </div>}
-
-      <section className="home-welcome">
-        <div className="welcome-copy">
-          <p className="eyebrow">WELCOME TO</p>
-          <h1>WOO TITAN</h1>
-          <p>Your next round starts here.</p>
+      {menuOpen && (
+        <div className="drawer-backdrop" onClick={() => setMenuOpen(false)}>
+          <nav className="wt-drawer" onClick={(event) => event.stopPropagation()}>
+            <button className="wt-close" onClick={() => setMenuOpen(false)} aria-label="Close menu">×</button>
+            <div className="wt-drawer-brand">WOO TITAN</div>
+            {[["Home", "/"], ["Play WinGo", "/play"], ["Wallet", "/profile"], ["Invite Friends", "/profile"], ["Results", "/play#history"], ["Login / Register", "/login"]].map(([label, href]) => (
+              <Link key={label} href={href} onClick={() => setMenuOpen(false)}>{label}<span>›</span></Link>
+            ))}
+          </nav>
         </div>
-        <Link href="/profile" className="welcome-wallet">
-          <small>Wallet balance</small>
-          <strong>— <span>BC</span></strong>
-          <b>Wallet details&nbsp; ›</b>
-        </Link>
-      </section>
+      )}
 
-      <section className="home-shortcuts">
-        {shortcuts.map(([icon,title,sub,href,tone]) => <Link href={href} key={title} className="home-shortcut">
-          <span className={`shortcut-icon ${tone}`}>{icon}</span>
-          <b>{title}</b><small>{sub}</small>
-        </Link>)}
-      </section>
+      <main className="home-shell">
+        <section className="home-welcome">
+          <div>
+            <span className="eyebrow">WELCOME TO</span>
+            <h1>WOO <span>TITAN</span></h1>
+            <p>Your next round starts here.</p>
+          </div>
+          <div className="home-balance">
+            <span>Wallet balance</span>
+            <strong>— <small>BC</small></strong>
+            <Link href="/profile">Wallet details&nbsp; ›</Link>
+          </div>
+        </section>
 
-      <section className="home-featured">
-        <div className="section-intro">
-          <div><p className="eyebrow">DISCOVER</p><h2>Featured for you</h2></div>
+        <section className="home-shortcuts" aria-label="Quick links">
+          <Link href="/play" className="shortcut"><span className="shortcut-icon icon-play">◉</span><b>Play WinGo</b><small>Start a round</small></Link>
+          <Link href="/profile" className="shortcut"><span className="shortcut-icon icon-wallet">◆</span><b>Wallet</b><small>Balance &amp; activity</small></Link>
+          <Link href="/profile" className="shortcut"><span className="shortcut-icon icon-invite">♧</span><b>Invite friends</b><small>Referral centre</small></Link>
+          <Link href="/play#history" className="shortcut"><span className="shortcut-icon icon-results">▤</span><b>Results</b><small>Rounds &amp; charts</small></Link>
+        </section>
+
+        <section className="home-section-head">
+          <div><span className="eyebrow">DISCOVER</span><h2>Featured for you</h2></div>
           <Link href="/play">Instructions&nbsp; ›</Link>
-        </div>
-        <div className="feature-grid">
-          {cards.map(([eyebrow,title,body,action,href,tone]) => <Link href={href} key={title} className={`feature-card feature-${tone}`}>
-            <span className="eyebrow">{eyebrow}</span>
-            <h3>{title}</h3><p>{body}</p><b>{action}&nbsp; ›</b>
-            <i aria-hidden="true">{tone === "community" ? "✧" : tone === "wallet" ? "▱" : tone === "game" ? "W" : "▥"}</i>
-          </Link>)}
-        </div>
-      </section>
+        </section>
 
-      <Link href="/play" className="quick-guide">
-        <span className="guide-icon">✦</span>
-        <span><b>Need a quick guide?</b><small>Find game instructions, account help and common answers.</small></span>
-        <strong>›</strong>
-      </Link>
-      <footer className="wt-footer">WOO TITAN <span>·</span> VIRTUAL BC PLATFORM</footer>
-    </main>
+        <section className="promo-grid">
+          <Link className="promo-card promo-gold" href="/profile">
+            <span className="promo-kicker">WOO TITAN COMMUNITY</span>
+            <strong>Invite &amp;<br />celebrate</strong>
+            <span className="promo-desc">Share your invitation and follow your referral activity.</span>
+            <span className="promo-cta">Explore referrals&nbsp; ›</span>
+            <span className="promo-art art-coins" aria-hidden="true">✦　◈<br />　✧　◉</span>
+          </Link>
+          <Link className="promo-card promo-violet" href="/profile">
+            <span className="promo-kicker">PLAYER CENTRE</span>
+            <strong>Your wallet,<br />at a glance</strong>
+            <span className="promo-desc">Review balance, requests and transaction history.</span>
+            <span className="promo-cta">Open wallet&nbsp; ›</span>
+            <span className="promo-art" aria-hidden="true">▣</span>
+          </Link>
+          <Link className="promo-card promo-red" href="/play">
+            <span className="promo-kicker">LIVE GAME MODES</span>
+            <strong>Ready for<br />the next round?</strong>
+            <span className="promo-desc">Choose 30 sec, 1 min, 3 min or 5 min WinGo.</span>
+            <span className="promo-cta">Enter game&nbsp; ›</span>
+            <span className="promo-art" aria-hidden="true">W</span>
+          </Link>
+          <Link className="promo-card promo-blue" href="/play#history">
+            <span className="promo-kicker">ROUND TRACKER</span>
+            <strong>Follow the<br />latest results</strong>
+            <span className="promo-desc">Check settled rounds and explore the chart.</span>
+            <span className="promo-cta">View results&nbsp; ›</span>
+            <span className="promo-art" aria-hidden="true">▥</span>
+          </Link>
+        </section>
+
+        <section className="home-info-strip">
+          <span className="info-symbol">✦</span>
+          <div><strong>Need a quick guide?</strong><p>Find game instructions, account help and common answers.</p></div>
+          <Link href="/play" aria-label="Open instructions">›</Link>
+        </section>
+      </main>
+    </div>
   );
 }
