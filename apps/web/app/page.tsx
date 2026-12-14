@@ -3,18 +3,18 @@
 import Link from "next/link";
 import { useState } from "react";
 
-const quickLinks = [
-  { icon: "◉", title: "Play WinGo", sub: "Start a round", href: "/play", tone: "gold" },
-  { icon: "◆", title: "Wallet", sub: "Balance & activity", href: "/profile", tone: "mint" },
-  { icon: "♧", title: "Invite friends", sub: "Referral centre", href: "/profile", tone: "blue" },
-  { icon: "▤", title: "Results", sub: "Rounds & charts", href: "/play#history", tone: "rose" },
+const shortcuts = [
+  ["◉", "Play WinGo", "Start a round", "/play", "gold"],
+  ["◆", "Wallet", "Balance & activity", "/profile", "mint"],
+  ["♧", "Invite friends", "Referral centre", "/profile", "blue"],
+  ["▤", "Results", "Rounds & charts", "/play#history", "rose"],
 ];
 
-const features = [
-  { eyebrow: "WOO TITAN COMMUNITY", title: "Invite & celebrate", body: "Share your invitation and follow your referral activity.", link: "Explore referrals", href: "/profile", tone: "feature-dark", mark: "✧" },
-  { eyebrow: "PLAYER CENTRE", title: "Your wallet, at a glance", body: "Review balance, requests and transaction history.", link: "Open wallet", href: "/profile", tone: "feature-purple", mark: "▱" },
-  { eyebrow: "LIVE GAME MODES", title: "Ready for the next round?", body: "Choose 30 sec, 1 min, 3 min or 5 min WinGo.", link: "Enter game", href: "/play", tone: "feature-red", mark: "W" },
-  { eyebrow: "ROUND TRACKER", title: "Follow the latest results", body: "Check settled rounds and explore the chart.", link: "View results", href: "/play#history", tone: "feature-blue", mark: "▥" },
+const cards = [
+  ["WOO TITAN COMMUNITY", "Invite & celebrate", "Share your invitation and follow your referral activity.", "Explore referrals", "/profile", "community"],
+  ["PLAYER CENTRE", "Your wallet, at a glance", "Review balance, requests and transaction history.", "Open wallet", "/profile", "wallet"],
+  ["LIVE GAME MODES", "Ready for the next round?", "Choose 30 sec, 1 min, 3 min or 5 min WinGo.", "Enter game", "/play", "game"],
+  ["ROUND TRACKER", "Follow the latest results", "Check settled rounds and explore the chart.", "View results", "/play#history", "tracker"],
 ];
 
 export default function Home() {
@@ -23,7 +23,7 @@ export default function Home() {
     <main className="wt-app home-page">
       <header className="wt-header home-header">
         <button className="wt-icon-button" aria-label="Open menu" onClick={() => setMenuOpen(true)}>☰</button>
-        <Link href="/" className="wt-brand"><span className="wt-brand-mark">W</span><span>WOO <b>TITAN</b></span></Link>
+        <Link href="/" className="wt-brand"><span className="wt-brand-mark">W</span><span>WOO<b>TITAN</b></span></Link>
         <Link href="/profile" className="wt-notification" aria-label="Notifications">♧<i /></Link>
       </header>
 
@@ -31,7 +31,7 @@ export default function Home() {
         <nav className="wt-drawer" onClick={e => e.stopPropagation()}>
           <button className="wt-close" onClick={() => setMenuOpen(false)}>×</button>
           <div className="wt-drawer-brand">WOO TITAN</div>
-          {[["Home","/"],["Play WinGo","/play"],["Wallet","/profile"],["Invite Friends","/profile"],["Results","/play#history"],["Profile","/profile"],["Login / Register","/login"]].map(([label,href]) =>
+          {[["Home","/"],["Play WinGo","/play"],["Wallet","/profile"],["Invite Friends","/profile"],["Results","/play#history"],["Login / Register","/login"]].map(([label,href]) =>
             <Link key={label} href={href} onClick={() => setMenuOpen(false)}>{label}<span>›</span></Link>
           )}
         </nav>
@@ -51,32 +51,32 @@ export default function Home() {
       </section>
 
       <section className="home-shortcuts">
-        {quickLinks.map(item => <Link href={item.href} key={item.title} className="home-shortcut">
-          <span className={`shortcut-icon ${item.tone}`}>{item.icon}</span>
-          <b>{item.title}</b><small>{item.sub}</small>
+        {shortcuts.map(([icon,title,sub,href,tone]) => <Link href={href} key={title} className="home-shortcut">
+          <span className={`shortcut-icon ${tone}`}>{icon}</span>
+          <b>{title}</b><small>{sub}</small>
         </Link>)}
       </section>
 
       <section className="home-featured">
-        <div className="section-intro"><div><p className="eyebrow">DISCOVER</p><h2>Featured for you</h2></div><Link href="/play">Instructions&nbsp; ›</Link></div>
+        <div className="section-intro">
+          <div><p className="eyebrow">DISCOVER</p><h2>Featured for you</h2></div>
+          <Link href="/play">Instructions&nbsp; ›</Link>
+        </div>
         <div className="feature-grid">
-          {features.map(card => <Link href={card.href} key={card.title} className={`feature-card ${card.tone}`}>
-            <span className="eyebrow">{card.eyebrow}</span><span className="feature-mark">{card.mark}</span>
-            <h3>{card.title}</h3><p>{card.body}</p><b>{card.link}&nbsp; ›</b>
+          {cards.map(([eyebrow,title,body,action,href,tone]) => <Link href={href} key={title} className={`feature-card feature-${tone}`}>
+            <span className="eyebrow">{eyebrow}</span>
+            <h3>{title}</h3><p>{body}</p><b>{action}&nbsp; ›</b>
+            <i aria-hidden="true">{tone === "community" ? "✧" : tone === "wallet" ? "▱" : tone === "game" ? "W" : "▥"}</i>
           </Link>)}
         </div>
       </section>
 
       <Link href="/play" className="quick-guide">
-        <span className="guide-icon">✦</span><span><b>Need a quick guide?</b><small>Find game instructions, account help and common answers.</small></span><strong>›</strong>
+        <span className="guide-icon">✦</span>
+        <span><b>Need a quick guide?</b><small>Find game instructions, account help and common answers.</small></span>
+        <strong>›</strong>
       </Link>
-
       <footer className="wt-footer">WOO TITAN <span>·</span> VIRTUAL BC PLATFORM</footer>
-      <nav className="wt-bottom-nav">
-        {[["⌂","Home","/"],["▣","Play","/play"],["♧","Invite","/profile"],["◉","Wallet","/profile"],["◎","Profile","/profile"]].map(([icon,label,href]) =>
-          <Link href={href} key={label} className={label === "Home" ? "selected" : ""}><span>{icon}</span><small>{label}</small></Link>
-        )}
-      </nav>
     </main>
   );
 }
