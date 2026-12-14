@@ -1,94 +1,96 @@
-"use client";
+ "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 const modes = [
-  ["30", "WinGo", "30 seconds", "30 sec"],
-  ["01", "WinGo 1", "1 minute", "1 minute"],
-  ["03", "WinGo 3", "3 minutes", "3 minutes"],
-  ["05", "WinGo 5", "5 minutes", "5 minutes"],
-];
-const rows = [
-  ["WG030-1797182040","4","Small","Red"],["WG030-1797182010","7","Big","Green"],
-  ["WG030-1797181980","2","Small","Red"],["WG030-1797181950","4","Small","Red"],
-  ["WG030-1797181920","0","Small","Red"],["WG030-1797181890","5","Big","Green"],
-  ["WG030-1797181860","5","Big","Green"],["WG030-1797181830","1","Small","Green"],
-  ["WG030-1797181800","3","Small","Green"],["WG030-1797181770","3","Small","Green"],
-  ["WG030-1797181740","3","Small","Green"],["WG030-1797181710","2","Small","Red"],
-  ["WG030-1797181680","8","Big","Red"],["WG030-1797181650","7","Big","Green"],
-  ["WG030-1797181620","7","Big","Green"],["WG030-1797181590","8","Big","Red"],
-  ["WG030-1797181560","1","Small","Green"],["WG030-1797181530","4","Small","Red"],
-  ["WG030-1797181500","4","Small","Red"],["WG030-1797181470","6","Big","Red"],
+  { id: "30", orbit: "30", name: "WinGo", detail: "30 seconds", label: "30sec" },
+  { id: "60", orbit: "01", name: "WinGo 1", detail: "1 minute", label: "1min" },
+  { id: "180", orbit: "03", name: "WinGo 3", detail: "3 minutes", label: "3min" },
+  { id: "300", orbit: "05", name: "WinGo 5", detail: "5 minutes", label: "5min" },
 ];
 
 export default function PlayPage() {
-  const [mode,setMode] = useState("30 sec");
-  const [choice,setChoice] = useState("");
-  const [amount,setAmount] = useState(10);
-  const [multiplier,setMultiplier] = useState(1);
-  const [quantity,setQuantity] = useState(1);
-  const [tab,setTab] = useState("Game history");
-  const [rules,setRules] = useState(false);
-  const [popup,setPopup] = useState(false);
-  const total = useMemo(() => amount * multiplier * quantity,[amount,multiplier,quantity]);
-  const choose = (value:string) => { setChoice(value); setPopup(true); };
+  const [mode, setMode] = useState("30");
+  const [selection, setSelection] = useState<{type:string; value:string} | null>(null);
+  const [popup, setPopup] = useState(false);
+  const [amount, setAmount] = useState(1);
+  const [multiplier, setMultiplier] = useState(1);
+  const [quantity, setQuantity] = useState(1);
+  const [agree, setAgree] = useState(true);
+  const [tab, setTab] = useState("history");
+  const [seconds, setSeconds] = useState(0);
+  const total = useMemo(() => amount * multiplier * quantity, [amount,multiplier,quantity]);
+  const currentMode = modes.find(m => m.id === mode)!;
 
-  return <main className="wt-app play-page">
-    <header className="wt-header play-header">
-      <Link href="/" className="wt-back">‹ <span>Home</span></Link>
-      <Link href="/" className="wt-brand"><span className="wt-brand-mark">W</span><span>WOO<b>TITAN</b></span></Link>
-      <Link href="/profile" className="wt-help">?</Link>
+  useEffect(() => {
+    document.body.classList.add("wg-game-page");
+    return () => document.body.classList.remove("wg-game-page");
+  }, []);
+
+  const choose = (type:string, value:string) => {
+    setSelection({type,value}); setAmount(1); setMultiplier(1); setQuantity(1); setPopup(true);
+  };
+  const close = () => setPopup(false);
+
+  return <div className="wt-reference-play">
+    <header className="wg-header">
+      <Link href="/" className="wg-back" aria-label="Back home">‹</Link>
+      <Link className="wg-wordmark" href="/" aria-label="Woo Titan home"><span className="brand-mark">W</span><span>WOO<span className="wordmark-amp">TITAN</span></span></Link>
+      <nav className="wg-header-actions"><Link href="/profile" aria-label="Wallet">♙</Link><Link href="/help" aria-label="Instructions">?</Link></nav>
     </header>
 
-    <section className="balance-panel">
-      <div className="panel-kicker">AVAILABLE BALANCE</div>
-      <div className="balance-value">0 <small>BC</small></div>
-      <div className="balance-actions"><Link href="/profile" className="gold-action">Add funds <span>＋</span></Link><Link href="/profile" className="dark-action">Withdraw <span>↗</span></Link></div>
-    </section>
-    <p className="game-hint">Check the latest game information before placing a selection.</p>
+    <main className="wg-game">
+      <section className="wg-wallet" aria-label="Wallet balance">
+        <div className="wallet-topline"><span className="eyebrow">AVAILABLE BALANCE</span><button className="refresh-balance" type="button" aria-label="Refresh balance">↻</button></div>
+        <div className="wg-balance"><strong>—</strong><span className="balance-unit">BC</span></div>
+        <div className="wg-wallet-actions"><Link href="/profile" className="wallet-deposit">Add funds <span>＋</span></Link><Link href="/profile" className="wallet-withdraw">Withdraw <span>↗</span></Link></div>
+      </section>
 
-    <section className="rounds-panel">
-      <div className="panel-heading"><div><p className="eyebrow">LIVE GAME</p><h2>Choose your round</h2></div><span className="live-label">● LIVE</span></div>
-      <div className="mode-grid">{modes.map(([code,title,sub,id])=><button key={id} onClick={()=>setMode(id)} className={`mode-option ${mode===id?"active":""}`}><b>{code}</b><strong>{title}</strong><small>{sub}</small></button>)}</div>
-    </section>
+      <div className="wg-announcement"><span className="announcement-mark">i</span><p>Check the latest game information before placing a selection.</p><Link href="/help">Game info <span>↗</span></Link></div>
 
-    <section className="current-round">
-      <div className="current-round-main"><p className="eyebrow">CURRENT ROUND</p><h2>WinGo {mode==="30 sec"?"30sec":mode==="1 minute"?"1min":mode==="3 minutes"?"3min":"5min"}</h2><small>PERIOD ID&nbsp; WG030-1797182070</small><div className="round-help">How to play&nbsp; ›</div></div>
-      <div className="countdown"><small>BETTING OPEN</small><strong>00 : 00</strong><span>Preview timer</span></div>
-      <div className="recent-results"><span>RECENT RESULTS</span>{[4,7,2,4,0,5,6].map((n,i)=><b key={i} className={`result-dot ${n===0||n===5?"violet":n%2?"green":"red"}`}>{n}</b>)}</div>
-    </section>
+      <section className="wg-mode-section">
+        <div className="section-heading"><div><span className="eyebrow">LIVE PLAY</span><h1>Choose your round</h1></div><span className="live-indicator"><i/> LIVE</span></div>
+        <div className="wg-modes">{modes.map(m=><button key={m.id} className={`mode ${mode===m.id?"active":""}`} onClick={()=>setMode(m.id)} type="button"><span className="mode-orbit">{m.orbit}</span><span className="mode-name">{m.name}</span><small>{m.detail}</small></button>)}</div>
+      </section>
 
-    <section className="selection-panel">
-      <div className="panel-heading"><div><p className="eyebrow">MAKE A SELECTION</p><h2>Pick your outcome</h2></div><small>Select one option</small></div>
-      <div className="selection-label">COLOUR</div>
-      <div className="colour-options">{[["Green","green"],["Violet","violet"],["Red","red"]].map(([v,t])=><button key={v} onClick={()=>choose(v)} className={`colour-button ${t}`}>{v}</button>)}</div>
-      <div className="selection-label">NUMBER <small>Choose 0–9</small></div>
-      <div className="number-options">{Array.from({length:10},(_,i)=><button key={i} onClick={()=>choose(String(i))} className={`number-button n${i}`}>{i}</button>)}</div>
-      <div className="selection-label">SIZE <small>Big or small</small></div>
-      <div className="size-options"><button onClick={()=>choose("Big")} className="size-button big">Big <small>5–9</small></button><button onClick={()=>choose("Small")} className="size-button small">Small <small>0–4</small></button></div>
-    </section>
+      <section className="wg-round">
+        <div className="round-copy"><span className="eyebrow">CURRENT ROUND</span><div className="round-name">WinGo <strong>{currentMode.label}</strong></div><div className="round-period"><span>PERIOD</span><b>Awaiting server round</b></div><button className="wg-how" type="button" onClick={()=>alert("Game rules and betting will be enabled when the server game integration is complete.")}>How to play <span>↗</span></button></div>
+        <div className="round-clock"><span className="eyebrow">TIME LEFT</span><div className="timer-digits"><span>0</span><span>0</span><i>:</i><span>0</span><span>0</span></div><span className="timer-note">Waiting for server round</span></div>
+        <div className="round-recent"><span className="eyebrow">RECENT RESULTS</span><div id="recentResults"><span className="recent-placeholder">Results appear here after each round.</span></div></div>
+      </section>
 
-    <section className="history-panel" id="history">
-      <div className="panel-heading"><div><p className="eyebrow">ROUND ACTIVITY</p><h2>Results &amp; history</h2></div><span className="history-update">UPDATED LIVE</span></div>
-      <div className="history-tabs">{["Game history","Trend chart","My bets"].map(t=><button key={t} onClick={()=>setTab(t)} className={tab===t?"active":""}>{t}</button>)}</div>
-      <div className="history-tools"><input placeholder="Search period or result..." aria-label="Search period or result"/><select aria-label="Filter results"><option>All results</option><option>Green</option><option>Red</option><option>Violet</option></select><button type="button">Export CSV</button></div>
-      {tab==="Game history"?<div className="results-table"><div className="results-row table-head"><span>PERIOD</span><span>NUMBER</span><span>BIG/SMALL</span><span>COLOUR</span></div>{rows.map((r,i)=><div className="results-row" key={i}><span>{r[0]}</span><b>{r[1]}</b><span>{r[2]}</span><em className={r[3].toLowerCase()}>{r[3]}</em></div>)}</div>:<div className="history-empty">{tab==="Trend chart"?"Trend information will appear here.":"Your personal bets will appear here after login."}</div>}
-    </section>
-    <footer className="wt-footer">WOO TITAN <span>·</span> VIRTUAL BC PREVIEW</footer>
+      <section className="wg-bets">
+        <div className="bet-section-heading"><div><span className="eyebrow">MAKE A SELECTION</span><h2>Pick your outcome</h2></div><span className="selection-hint">Select one option</span></div>
+        <div className="wg-colours">
+          {(["Green","Violet","Red"] as const).map(c=><button key={c} className={`colour-bet ${c.toLowerCase()} ${selection?.value===c?"selected":""}`} onClick={()=>choose("colour",c)}><i/>{c}</button>)}
+        </div>
+        <div className="number-heading"><span>NUMBER</span><small>Choose 0–9</small></div>
+        <div className="number-grid wg-number-grid">{Array.from({length:10},(_,n)=><button key={n} className={`number-ball ${selection?.value===String(n)?"selected":""}`} data-selection={n} onClick={()=>choose("number",String(n))}>{n}</button>)}</div>
+        <div className="number-heading size-heading"><span>SIZE</span><small>Big or small</small></div>
+        <div className="big-small-grid wg-big-small"><button className={`size-bet big-bet ${selection?.value==="Big"?"selected":""}`} onClick={()=>choose("size","Big")}><span>Big</span><small>5–9</small></button><button className={`size-bet small-bet ${selection?.value==="Small"?"selected":""}`} onClick={()=>choose("size","Small")}><span>Small</span><small>0–4</small></button></div>
+      </section>
 
-    {popup && <div className="bet-modal-backdrop" onClick={()=>setPopup(false)}><section className="bet-modal" role="dialog" aria-modal="true" aria-label="Bet amount preview" onClick={e=>e.stopPropagation()}>
-      <div className="bet-modal-heading"><div><p className="eyebrow">PLACE YOUR SELECTION</p><h2>{choice}</h2></div><button className="bet-modal-close" onClick={()=>setPopup(false)}>×</button></div>
-      <div className="bet-modal-label">BET AMOUNT (BC) <small>Preview only</small></div>
-      <div className="amount-options">{[1,10,100,1000].map(v=><button key={v} onClick={()=>setAmount(v)} className={amount===v?"active":""}>{v}</button>)}</div>
-      <label className="custom-amount">Custom amount <input type="number" min="1" max="10000" value={amount} onChange={e=>setAmount(Math.max(1,Math.min(10000,Number(e.target.value)||1)))}/></label>
-      <div className="bet-modal-label">MULTIPLIER</div>
-      <div className="multiplier-options">{[1,5,10,20,50,100].map(v=><button key={v} onClick={()=>setMultiplier(v)} className={multiplier===v?"active":""}>×{v}</button>)}</div>
-      <div className="quantity-row"><span>Quantity</span><div><button onClick={()=>setQuantity(Math.max(1,quantity-1))}>−</button><b>{quantity}</b><button onClick={()=>setQuantity(Math.min(100,quantity+1))}>＋</button></div></div>
-      <div className="total-row"><span>Total stake preview</span><b>{total.toLocaleString("en-IN")} BC</b></div>
-      <label className="rules-check"><input type="checkbox" checked={rules} onChange={e=>setRules(e.target.checked)}/> I agree to the game rules.</label>
-      <button className="bet-disabled" disabled>PREVIEW ONLY — BETTING NOT ACTIVE</button>
-      <p className="preview-disclaimer">No BC is deducted and no bet is submitted in this preview.</p>
-    </section></div>}
-  </main>;
+      <section className="wg-history" id="history">
+        <div className="history-title"><div><span className="eyebrow">ROUND ACTIVITY</span><h2>Results &amp; history</h2></div><span className="history-live">Awaiting server data</span></div>
+        <div className="tabs">{[["history","Game history"],["chart","Trend chart"],["myhistory","My bets"]].map(([id,label])=><button key={id} className={`tab ${tab===id?"active":""}`} onClick={()=>setTab(id)}>{label}</button>)}</div>
+        <div className="empty-state">{tab==="history"?"Game results will appear here when the game service is connected.":tab==="chart"?"Trend chart will appear here when verified result data is available.":"Your personal bets will appear here after authentication and game integration."}</div>
+      </section>
+    </main>
+
+    {popup && <div className="stake-popup-backdrop" onClick={close}>
+      <section className="stake-popup" role="dialog" aria-modal="true" aria-labelledby="stakePopupTitle" onClick={e=>e.stopPropagation()}>
+        <button className="stake-popup-close" onClick={close} aria-label="Close">×</button>
+        <div className="stake-popup-heading"><span className="eyebrow">YOUR STAKE</span><h2 id="stakePopupTitle">Set your amount</h2><p>{selection?.type} · {selection?.value}</p></div>
+        <div className="wg-extra-stake"><span>Quick amount</span>{[1,10,100,1000].map(v=><button key={v} className={amount===v?"active":""} onClick={()=>setAmount(v)}>{v.toLocaleString("en-IN")}</button>)}</div>
+        <label className="stake-custom-label" htmlFor="customStakeAmount">Or enter amount (BC)</label>
+        <input id="customStakeAmount" className="stake-custom-input" type="number" min="1" max="10000" value={amount} onChange={e=>setAmount(Math.max(1,Math.min(10000,Number(e.target.value)||1)))}/>
+        <div className="wg-stakes"><span>Multiplier</span>{[1,5,10,20,50,100].map(v=><button key={v} className={`multiplier ${multiplier===v?"active":""}`} onClick={()=>setMultiplier(v)}>×{v}</button>)}</div>
+        <div className="wg-quantity"><span>Quantity</span><div className="quantity-stepper"><button onClick={()=>setQuantity(Math.max(1,quantity-1))}>−</button><strong>{quantity}</strong><button onClick={()=>setQuantity(Math.min(999,quantity+1))}>＋</button></div><b>Total stake <strong>{total.toLocaleString("en-IN")}</strong> BC</b></div>
+        <label className="wg-agree"><input type="checkbox" checked={agree} onChange={e=>setAgree(e.target.checked)}/><span>I agree to the Game Rules</span></label>
+        <div className="stake-popup-actions"><button onClick={close}>Cancel</button><button id="confirmButton" disabled>Preview only</button></div>
+        <p className="preview-disclaimer">Bet submission is disabled until server-side game integration is verified. No BC is deducted.</p>
+      </section>
+    </div>}
+  </div>;
 }
