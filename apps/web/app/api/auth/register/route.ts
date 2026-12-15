@@ -64,10 +64,16 @@ export async function POST(request: NextRequest) {
     await client.query(
       `INSERT INTO identity.player_profiles (account_id, role_code, referral_code)
        VALUES ($1, 'PLAYER', $2)`, [account.id, makeReferralCode()]);
-    // Empty wallet only: registration does not credit any BC.
-    await client.query(
+
+    // Create the empty player wallet and provision its four accounting accounts.
+    // This does not credit BC; all four balances start at zero.
+    const walletResult = await client.query(
       `INSERT INTO finance.wallets (owner_account_id, wallet_type, status)
-       VALUES ($1, 'PLAYER', 'ACTIVE')`, [account.id]);
+       VALUES ($1, 'PLAYER', 'ACTIVE') RETURNING id`, [account.id]);
+    const walletId = walletResult.rows[0].id;
+    await client.query(
+      `SELECT finance.provision_player_wallet_accounts($1::uuid)`, [walletId]);
+
     const userAgent = request.headers.get("user-agent")?.slice(0, 512) || null;
     await client.query(
       `INSERT INTO identity.login_history (account_id, success, user_agent) VALUES ($1, true, $2)`,
