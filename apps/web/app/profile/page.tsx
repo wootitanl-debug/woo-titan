@@ -7,7 +7,7 @@ type Player = { id?:number|string; phoneNumber?:string; createdAt?:string; balan
 
 const history = [
   ["▤","Game History","My game history","/play#history","blue"],
-  ["▤","Transaction","My transaction history","/profile","green"],
+  ["▤","Transaction","My transaction history","/wallet","green"],
   ["▣","Deposit","My deposit history","/profile","red"],
   ["▣","Withdraw","My withdrawal history","/profile","orange"],
 ];
@@ -43,9 +43,9 @@ export default function ProfilePage() {
         <span className="account-member-tag">PLAYER</span>
       </header>
       <section className="account-reference-balance" aria-label="Total BetCoin balance">
-        <div className="account-balance-line"><div><span>Total balance</span><strong>{Number.isFinite(balance)?balance.toLocaleString("en-IN"):"0"} <small>BC</small></strong></div><Link href="/profile">Enter wallet</Link></div>
+        <div className="account-balance-line"><div><span>Total balance</span><strong>{Number.isFinite(balance)?balance.toLocaleString("en-IN"):"0"} <small>BC</small></strong></div><Link href="/wallet">Enter wallet</Link></div>
         <div className="account-shortcuts">
-          <Link href="/profile"><span className="shortcut-icon wallet">▰</span><b>ARWallet</b></Link>
+          <Link href="/wallet"><span className="shortcut-icon wallet">▰</span><b>ARWallet</b></Link>
           <Link href="/profile"><span className="shortcut-icon deposit">▣</span><b>Deposit</b></Link>
           <Link href="/profile"><span className="shortcut-icon withdraw">▰</span><b>Withdraw</b></Link>
           <Link href="/profile"><span className="shortcut-icon referral">✦</span><b>Referral</b></Link>
