@@ -6,7 +6,9 @@ import "./admin.css";
 type Admin = { id: string; username: string; role: string };
 type Overview = { totalPlayers: number; activePlayers: number; totalAdmins: number };
 
-const sections = [
+type AdminNavItem = { label: string; icon: string; active?: boolean };
+
+const sections: { title: string; items: AdminNavItem[] }[] = [
   { title: "OVERVIEW", items: [{ label: "Dashboard", icon: "▦", active: true }] },
   { title: "GAME OPERATIONS", items: [
     { label: "Game Management", icon: "🎮" },
