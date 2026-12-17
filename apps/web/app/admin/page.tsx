@@ -1,50 +1,9 @@
 "use client";
-
-import { useEffect, useState } from "react";
-
-type AdminData = { id:string; mobile:string; role:string };
-
-export default function AdminHomePage() {
-  const [admin,setAdmin] = useState<AdminData|null>(null);
-  const [loading,setLoading] = useState(true);
-
-  useEffect(() => {
-    let active = true;
-    fetch("/api/admin/me",{cache:"no-store"})
-      .then(async r => ({ok:r.ok,data:await r.json()}))
-      .then(({ok,data}) => {
-        if (!active) return;
-        if (!ok || !data.authenticated) { window.location.href="/admin/login"; return; }
-        setAdmin(data.admin);
-      })
-      .catch(() => { if(active) window.location.href="/admin/login"; })
-      .finally(() => { if(active) setLoading(false); });
-    return () => { active=false; };
-  },[]);
-
-  async function logout() {
-    await fetch("/api/auth/logout",{method:"POST"});
-    window.location.href="/admin/login";
-  }
-
-  return (
-    <main style={{minHeight:"100vh",background:"#101010",color:"#f7f4ed",padding:20,fontFamily:"Arial,sans-serif"}}>
-      <div style={{maxWidth:680,margin:"0 auto"}}>
-        <header style={{display:"flex",justifyContent:"space-between",alignItems:"center",padding:"16px 0",borderBottom:"1px solid #383838"}}>
-          <strong style={{color:"#e8c36e",letterSpacing:2}}>WOO TITAN · ADMIN</strong>
-          {admin && <button onClick={logout} style={{background:"#252525",border:"1px solid #555",borderRadius:8,color:"#e8c36e",padding:"9px 12px"}}>Sign out</button>}
-        </header>
-        {loading ? <p style={{color:"#aaa"}}>Checking Admin session...</p> : admin ? <>
-          <h1 style={{fontSize:27,marginTop:28}}>Admin access is active</h1>
-          <section style={{background:"#252525",border:"1px solid #383838",borderRadius:14,padding:17,marginTop:16}}>
-            <p style={{color:"#aaa69e",fontSize:12,marginTop:0}}>SIGNED-IN ACCOUNT</p>
-            <p>Admin ID: <strong>{admin.id}</strong></p>
-            <p>Mobile: <strong>{admin.mobile}</strong></p>
-            <p>Role: <strong style={{color:"#e8c36e"}}>{admin.role}</strong></p>
-          </section>
-          <p style={{color:"#aaa69e",fontSize:13,lineHeight:1.6,marginTop:20}}>Secure Admin authentication is now the foundation for QR management and deposit review. Those modules will be added after this access layer is deployed and verified.</p>
-        </> : null}
-      </div>
-    </main>
-  );
-}
+import {FormEvent,useEffect,useState} from "react";
+type Admin={id:string;username:string;role:string};
+export default function AdminHomePage(){const [admin,setAdmin]=useState<Admin|null>(null),[loading,setLoading]=useState(true),[username,setUsername]=useState(""),[currentPassword,setCurrentPassword]=useState(""),[newPassword,setNewPassword]=useState(""),[message,setMessage]=useState(""),[busy,setBusy]=useState(false);
+useEffect(()=>{let active=true;fetch("/api/admin/me",{cache:"no-store"}).then(async r=>({ok:r.ok,data:await r.json()})).then(({ok,data})=>{if(!active)return;if(!ok||!data.authenticated){window.location.href="/admin/login";return;}setAdmin(data.admin);setUsername(data.admin.username);}).catch(()=>{if(active)window.location.href="/admin/login";}).finally(()=>{if(active)setLoading(false);});return()=>{active=false;};},[]);
+async function logout(){await fetch("/api/auth/logout",{method:"POST"});window.location.href="/admin/login";}
+async function save(e:FormEvent<HTMLFormElement>){e.preventDefault();setBusy(true);setMessage("");try{const r=await fetch("/api/admin/profile",{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify({username,currentPassword,newPassword})});const d=await r.json();if(!r.ok)throw new Error(d.error||"Update failed.");setAdmin(a=>a?{...a,username:d.username}:a);setCurrentPassword("");setNewPassword("");setMessage("Admin login details updated successfully.");}catch(e){setMessage(e instanceof Error?e.message:"Update failed.");}finally{setBusy(false);}}
+return <main style={{minHeight:"100vh",background:"#101010",color:"#f7f4ed",padding:20,fontFamily:"Arial,sans-serif"}}><div style={{maxWidth:680,margin:"0 auto"}}><header style={{display:"flex",justifyContent:"space-between",alignItems:"center",padding:"16px 0",borderBottom:"1px solid #383838"}}><strong style={{color:"#e8c36e",letterSpacing:2}}>WOO TITAN · ADMIN</strong>{admin&&<button onClick={logout} style={{background:"#252525",border:"1px solid #555",borderRadius:8,color:"#e8c36e",padding:"9px 12px"}}>Sign out</button>}</header>{loading?<p style={{color:"#aaa"}}>Checking Admin session...</p>:admin&&<><h1 style={{fontSize:27,marginTop:28}}>Admin access is active</h1><section style={card}><p>Admin ID: <strong>{admin.id}</strong></p><p>Username: <strong>{admin.username}</strong></p><p>Role: <strong style={{color:"#e8c36e"}}>{admin.role}</strong></p></section><section style={{...card,marginTop:18}}><h2 style={{fontSize:19,marginTop:0}}>Admin Login Details</h2><p style={{color:"#aaa69e",fontSize:13}}>Change your username or password. Current password is required to confirm changes.</p><form onSubmit={save}><label style={lab}>New username</label><input required minLength={3} maxLength={24} pattern="[a-z][a-z0-9_]{2,23}" autoCapitalize="none" value={username} onChange={e=>setUsername(e.target.value.toLowerCase())} style={field}/><label style={lab}>Current password</label><input required type="password" autoComplete="current-password" value={currentPassword} onChange={e=>setCurrentPassword(e.target.value)} style={field}/><label style={lab}>New password (optional; minimum 12 characters)</label><input minLength={12} maxLength={128} type="password" autoComplete="new-password" value={newPassword} onChange={e=>setNewPassword(e.target.value)} style={field}/>{message&&<p role="status" style={{color:message.includes("successfully")?"#9bd5a4":"#f18b8b",fontSize:13}}>{message}</p>}<button disabled={busy} style={btn}>{busy?"Saving...":"Save Admin Details"}</button></form></section><p style={{color:"#aaa69e",fontSize:13,lineHeight:1.6,marginTop:20}}>QR management and deposit review will be added after this access layer is verified.</p></>}</div></main>}
+const card:React.CSSProperties={background:"#252525",border:"1px solid #383838",borderRadius:14,padding:17},lab:React.CSSProperties={display:"block",fontSize:12,color:"#c8c2b5",margin:"15px 0 6px"},field:React.CSSProperties={width:"100%",padding:13,borderRadius:9,border:"1px solid #494949",background:"#171717",color:"#fff"},btn:React.CSSProperties={width:"100%",marginTop:18,padding:14,border:0,borderRadius:9,background:"linear-gradient(110deg,#f4d78b,#d5a746)",color:"#201707",fontWeight:800};
