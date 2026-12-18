@@ -37,7 +37,6 @@ CREATE TABLE finance.deposit_requests (
     )
 );
 
-
 CREATE FUNCTION finance.validate_deposit_request_wallet_owner() RETURNS trigger
 LANGUAGE plpgsql AS $$
 DECLARE
@@ -47,7 +46,7 @@ BEGIN
     SELECT owner_account_id, wallet_type INTO v_owner, v_wallet_type
     FROM finance.wallets WHERE id = NEW.wallet_id FOR KEY SHARE;
     IF NOT FOUND OR v_owner IS DISTINCT FROM NEW.player_account_id OR v_wallet_type <> 'PLAYER' THEN
-        RAISE EXCEPTION 'Deposit request must reference the submitting player's PLAYER wallet';
+        RAISE EXCEPTION 'Deposit request must reference the submitting player''s PLAYER wallet';
     END IF;
     RETURN NEW;
 END $$;
