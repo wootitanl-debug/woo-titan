@@ -1,1 +1,68 @@
+"use client";
+import { useCallback, useEffect, useState } from "react";
+import "../admin.css";
 
+type Deposit = { id: string; amount_inr: number; reference_id: string; status: "PENDING" | "APPROVED" | "REJECTED"; submitted_at: string; reviewed_at: string | null; review_reason: string | null; has_screenshot: boolean; player_public_id: string; player_name: string; mobile_e164: string | null };
+type Counts = { total: number; pending: number; approved: number; rejected: number };
+const money = (v: number) => `₹${Number(v).toLocaleString("en-IN")}`;
+const date = (v: string | null) => v ? new Date(v).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" }) : "—";
+
+export default function AdminDepositsPage() {
+  const [rows, setRows] = useState<Deposit[]>([]);
+  const [counts, setCounts] = useState<Counts>({ total: 0, pending: 0, approved: 0, rejected: 0 });
+  const [q, setQ] = useState("");
+  const [status, setStatus] = useState("ALL");
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [selected, setSelected] = useState<Deposit | null>(null);
+
+  const load = useCallback(async () => {
+    setLoading(true); setError("");
+    try {
+      const response = await fetch(`/api/admin/deposits?q=${encodeURIComponent(q)}&status=${status}`, { cache: "no-store" });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Unable to load deposit requests.");
+      setRows(Array.isArray(data.requests) ? data.requests : []); setCounts(data.counts || { total: 0, pending: 0, approved: 0, rejected: 0 });
+    } catch (e) { setError(e instanceof Error ? e.message : "Unable to load deposit requests."); }
+    finally { setLoading(false); }
+  }, [q, status]);
+  useEffect(() => { const timer = setTimeout(() => void load(), 250); return () => clearTimeout(timer); }, [load]);
+  useEffect(() => { if (!selected) return; const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setSelected(null); }; window.addEventListener("keydown", onKey); return () => window.removeEventListener("keydown", onKey); }, [selected]);
+
+  return <main className="wt-admin"><section className="wt-admin-main">
+    <header className="wt-admin-topbar"><a href="/admin" className="wt-admin-breadcrumb">‹ ADMIN CONSOLE <span>/</span> <b>DEPOSIT MANAGEMENT</b></a><a href="/admin" className="wt-admin-outline-button" style={{ width: "auto", textDecoration: "none" }}>Dashboard</a></header>
+    <div className="wt-admin-content">
+      <div className="wt-admin-heading-row"><div><p className="wt-admin-eyebrow">FINANCE OPERATIONS</p><h1>Deposit Management</h1><p className="wt-admin-subtitle">Review player-submitted deposit requests and payment evidence.</p></div><button className="wt-admin-outline-button" style={{ width: "auto" }} onClick={() => void load()}>↻ Refresh</button></div>
+      {error && <div className="wt-admin-notice" role="alert">{error}</div>}
+      <div className="wt-admin-stats deposit-stats">
+        <article className="wt-admin-stat"><div className="wt-admin-stat-top"><span>Total requests</span><i>▤</i></div><strong>{counts.total.toLocaleString("en-IN")}</strong><small>All submitted requests</small></article>
+        <article className="wt-admin-stat"><div className="wt-admin-stat-top"><span>Pending review</span><i>◷</i></div><strong>{counts.pending.toLocaleString("en-IN")}</strong><small>Awaiting admin action</small></article>
+        <article className="wt-admin-stat"><div className="wt-admin-stat-top"><span>Approved</span><i>✓</i></div><strong>{counts.approved.toLocaleString("en-IN")}</strong><small>Reviewed requests</small></article>
+        <article className="wt-admin-stat"><div className="wt-admin-stat-top"><span>Rejected</span><i>×</i></div><strong>{counts.rejected.toLocaleString("en-IN")}</strong><small>Declined requests</small></article>
+      </div>
+      <section className="wt-admin-panel">
+        <div className="wt-admin-panel-heading"><div><h2>Player deposit requests</h2><p>Search by player ID, player name or payment reference / UTR.</p></div><span className="wt-admin-role-pill">READ ONLY · STAGE 3A</span></div>
+        <div className="deposit-toolbar"><input value={q} onChange={e => setQ(e.target.value)} placeholder="Search player ID, name or UTR…" aria-label="Search deposits"/><select value={status} onChange={e => setStatus(e.target.value)} aria-label="Filter by status"><option value="ALL">All statuses</option><option value="PENDING">Pending</option><option value="APPROVED">Approved</option><option value="REJECTED">Rejected</option></select><button onClick={() => void load()}>Search</button></div>
+        {loading ? <p className="deposit-empty">Loading deposit requests…</p> : rows.length === 0 ? <p className="deposit-empty">No deposit requests match these filters.</p> : <div className="deposit-list">{rows.map(d => <button className="deposit-row" key={d.id} onClick={() => setSelected(d)}>
+          <span className="deposit-row-main"><b>{money(d.amount_inr)}</b><small>{d.player_name} · ID {d.player_public_id}</small><small>UTR: {d.reference_id}</small></span>
+          <span className="deposit-row-side"><i className={`deposit-status ${d.status.toLowerCase()}`}>{d.status}</i><small>{date(d.submitted_at)}</small><small>{d.has_screenshot ? "▣ Screenshot" : "No screenshot"}</small></span>
+        </button>)}</div>}
+        <p className="deposit-limit-note">Showing up to 200 matching requests. Opening a request displays its review details and available screenshot. Approval and rejection controls will be added after the INR-to-BC conversion policy is confirmed.</p>
+      </section>
+      <p className="wt-admin-footer">WOO TITAN <span>•</span> DEPOSIT REVIEW · AUDITABLE RECORDS</p>
+    </div>
+  </section>
+  {selected && <div className="deposit-modal-backdrop" role="presentation" onMouseDown={e => { if (e.target === e.currentTarget) setSelected(null); }}><section className="deposit-modal" role="dialog" aria-modal="true" aria-labelledby="deposit-modal-title">
+    <button className="deposit-modal-close" onClick={() => setSelected(null)} aria-label="Close">×</button>
+    <p className="wt-admin-eyebrow">DEPOSIT REQUEST DETAILS</p><h2 id="deposit-modal-title">{money(selected.amount_inr)}</h2>
+    <span className={`deposit-status ${selected.status.toLowerCase()}`}>{selected.status}</span>
+    <div className="deposit-detail-grid"><div><small>PLAYER</small><b>{selected.player_name}</b><span>ID {selected.player_public_id}</span></div><div><small>MOBILE</small><b>{selected.mobile_e164 || "Not available"}</b></div><div><small>REFERENCE / UTR</small><b className="break-all">{selected.reference_id}</b></div><div><small>SUBMITTED</small><b>{date(selected.submitted_at)}</b></div><div><small>REVIEWED</small><b>{date(selected.reviewed_at)}</b></div><div><small>REVIEW STATUS</small><b>{selected.status}</b></div></div>
+    {selected.review_reason && <div className="deposit-review-reason"><small>ADMIN REVIEW REASON</small><p>{selected.review_reason}</p></div>}
+    {selected.has_screenshot ? <div className="deposit-evidence"><small>PAYMENT SCREENSHOT · TEMPORARY</small><img src={`/api/admin/deposits/${selected.id}/screenshot`} alt="Player payment screenshot"/><p>Screenshot availability is limited to its stored expiry period (up to seven days after submission).</p></div> : <div className="deposit-no-evidence">No screenshot is currently available. It may not have been uploaded or may have expired.</div>}
+    <button className="deposit-modal-done" onClick={() => setSelected(null)}>Close details</button>
+  </section></div>}
+  <style jsx>{`
+    .deposit-stats{margin-bottom:18px}.deposit-toolbar{display:grid;grid-template-columns:1fr 170px auto;gap:9px;margin:16px 0}.deposit-toolbar input,.deposit-toolbar select{min-width:0;background:#111;border:1px solid #414141;border-radius:8px;color:#eee;padding:11px;font-size:10px}.deposit-toolbar button,.deposit-modal-done{border:1px solid #806a3d;background:#382d1c;color:#f0d28c;border-radius:8px;padding:0 17px;font-size:10px;font-weight:800}.deposit-list{display:grid;gap:8px}.deposit-row{width:100%;display:flex;justify-content:space-between;align-items:center;gap:12px;text-align:left;padding:13px;border:1px solid #383838;border-radius:10px;background:#151515;color:#eee;cursor:pointer}.deposit-row:hover{border-color:#806a3d}.deposit-row-main,.deposit-row-side{display:flex;flex-direction:column;gap:5px;min-width:0}.deposit-row-main>b{font:800 16px Manrope;color:#f0d28c}.deposit-row-main small,.deposit-row-side small{font-size:9px;color:#999;overflow-wrap:anywhere}.deposit-row-side{align-items:flex-end;flex-shrink:0}.deposit-status{display:inline-flex;width:max-content;padding:5px 8px;border-radius:20px;font-size:8px;font-weight:900;letter-spacing:.7px;font-style:normal}.deposit-status.pending{background:#3a301c;color:#e9c978}.deposit-status.approved{background:#153324;color:#7ad6a2}.deposit-status.rejected{background:#3a2020;color:#ed9999}.deposit-empty{padding:22px 4px;color:#aaa;font-size:11px}.deposit-limit-note{margin:13px 0 0;color:#858078;font-size:9px;line-height:1.55}.deposit-modal-backdrop{position:fixed;inset:0;z-index:100;display:grid;place-items:center;padding:16px;background:#000c;backdrop-filter:blur(5px)}.deposit-modal{position:relative;width:min(100%,560px);max-height:90dvh;overflow:auto;padding:22px;border:1px solid #806a3d;border-radius:16px;background:linear-gradient(145deg,#242424,#151515);box-shadow:0 22px 80px #000b}.deposit-modal-close{position:absolute;right:13px;top:10px;border:0;background:transparent;color:#c9c2b5;font-size:27px;cursor:pointer}.deposit-modal h2{margin:0 0 10px;font:800 26px Manrope;color:#f0d28c}.deposit-detail-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:18px 0}.deposit-detail-grid>div{display:flex;flex-direction:column;gap:5px;padding:11px;border:1px solid #353535;border-radius:9px;background:#181818;min-width:0}.deposit-detail-grid small,.deposit-review-reason small,.deposit-evidence>small{font-size:8px;letter-spacing:1px;color:#a58d5b;font-weight:800}.deposit-detail-grid b{font-size:10px;color:#eee;overflow-wrap:anywhere}.deposit-detail-grid span{font-size:9px;color:#999}.break-all{word-break:break-all}.deposit-review-reason,.deposit-no-evidence{padding:12px;border:1px solid #3a352a;border-radius:9px;background:#1b1915;margin:12px 0}.deposit-review-reason p{font-size:10px;color:#d5c7a5;line-height:1.5;margin:7px 0 0;white-space:pre-wrap}.deposit-evidence{margin:16px 0;padding:12px;border:1px solid #3a352a;border-radius:10px;background:#191919}.deposit-evidence img{display:block;width:100%;max-height:420px;object-fit:contain;margin-top:10px;border-radius:7px;background:#fff}.deposit-evidence p,.deposit-no-evidence{font-size:9px;line-height:1.5;color:#aaa}.deposit-modal-done{width:100%;min-height:42px;margin-top:10px}.deposit-modal-done:hover{filter:brightness(1.15)}@media(max-width:600px){.deposit-toolbar{grid-template-columns:1fr 1fr}.deposit-toolbar input{grid-column:1/-1}.deposit-toolbar button{min-height:38px}.deposit-modal{padding:18px}.deposit-detail-grid{gap:8px}.deposit-row-main>b{font-size:14px}}
+  `}</style>
+  </main>;
+}
