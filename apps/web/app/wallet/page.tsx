@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { ChangeEvent, FormEvent, useEffect, useState } from "react";
 
-type Player = { balanceBC?: number };
 type Transaction = { posting_number: string; transaction_type: string; description: string; posted_at: string; change_units: string };
 type DepositRequest = { id: string; amount_inr: number; reference_id: string; status: "PENDING" | "APPROVED" | "REJECTED"; submitted_at: string; reviewed_at?: string | null; review_reason?: string | null; has_screenshot: boolean };
 const AMOUNTS = [100, 200, 500, 1000, 5000];
@@ -13,13 +12,16 @@ function labelFor(type: string) {
   return labels[type] || type.replaceAll("_", " ").toLowerCase().replace(/\b\w/g, c => c.toUpperCase());
 }
 
+function formatDate(value: string) { return new Date(value).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" }); }
+
 export default function WalletPage() {
   const [balance, setBalance] = useState(0);
   const [transactions, setTransactions] = useState<Transaction[]>([]);
   const [requests, setRequests] = useState<DepositRequest[]>([]);
   const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState("");
-  const [amount, setAmount] = useState("100");
+  const [messageError, setMessageError] = useState(false);
+  const [amount, setAmount] = useState(100);
   const [reference, setReference] = useState("");
   const [screenshot, setScreenshot] = useState<File | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -40,72 +42,71 @@ export default function WalletPage() {
     ]).then(async ([profileResponse, historyResponse, depositResponse]) => {
       const [profile, history, deposits] = await Promise.all([profileResponse.json().catch(() => ({})), historyResponse.json().catch(() => ({})), depositResponse.json().catch(() => ({}))]);
       if (!active) return;
-      if (!profileResponse.ok || !profile.authenticated) { setMessage("Please log in to view your wallet."); return; }
+      if (!profileResponse.ok || !profile.authenticated) { setMessage("Please log in to view your wallet."); setMessageError(true); return; }
       setBalance(Number(profile.player?.balanceBC || 0));
-      if (!historyResponse.ok || !history.authenticated) setMessage(history.error || "Transaction history is temporarily unavailable.");
-      else setTransactions(Array.isArray(history.transactions) ? history.transactions : []);
+      if (historyResponse.ok && history.authenticated) setTransactions(Array.isArray(history.transactions) ? history.transactions : []);
+      else { setMessage(history.error || "Transaction history is temporarily unavailable."); setMessageError(true); }
       if (depositResponse.ok) setRequests(Array.isArray(deposits.requests) ? deposits.requests : []);
-      else if (depositResponse.status !== 401) setMessage(deposits.error || "Deposit requests are temporarily unavailable.");
-    }).catch(() => { if (active) setMessage("Wallet information is temporarily unavailable."); }).finally(() => { if (active) setLoading(false); });
+      else if (depositResponse.status !== 401) { setMessage(deposits.error || "Deposit requests are temporarily unavailable."); setMessageError(true); }
+    }).catch(() => { if (active) { setMessage("Wallet information is temporarily unavailable."); setMessageError(true); } }).finally(() => { if (active) setLoading(false); });
     return () => { active = false; document.body.classList.remove("wg-wallet-page"); };
   }, []);
 
   function onFileChange(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0] || null;
-    if (file && file.size > 5 * 1024 * 1024) { setScreenshot(null); setMessage("Screenshot must be 5 MB or smaller."); event.target.value = ""; return; }
-    if (file && !["image/jpeg", "image/png", "image/webp"].includes(file.type)) { setScreenshot(null); setMessage("Use a JPG, PNG or WEBP screenshot."); event.target.value = ""; return; }
-    setScreenshot(file);
-    setMessage("");
+    if (file && file.size > 5 * 1024 * 1024) { setScreenshot(null); setMessage("Screenshot must be 5 MB or smaller."); setMessageError(true); event.target.value = ""; return; }
+    if (file && !["image/jpeg", "image/png", "image/webp"].includes(file.type)) { setScreenshot(null); setMessage("Use a JPG, PNG or WEBP screenshot."); setMessageError(true); event.target.value = ""; return; }
+    setScreenshot(file); setMessage(""); setMessageError(false);
   }
 
   async function submitDeposit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault(); setSubmitting(true); setMessage("");
+    event.preventDefault(); setSubmitting(true); setMessage(""); setMessageError(false);
     try {
-      const form = new FormData(); form.set("amountInr", amount); form.set("referenceId", reference.trim()); if (screenshot) form.set("screenshot", screenshot);
+      const form = new FormData(); form.set("amountInr", String(amount)); form.set("referenceId", reference.trim()); if (screenshot) form.set("screenshot", screenshot);
       const response = await fetch("/api/wallet/deposits", { method: "POST", body: form, credentials: "same-origin" });
       const data = await response.json().catch(() => ({}));
-      if (!response.ok) { setMessage(data.error || "Deposit request could not be submitted."); return; }
-      setMessage("Deposit request submitted successfully. It is pending admin review."); setReference(""); setScreenshot(null);
+      if (!response.ok) { setMessage(data.error || "Deposit request could not be submitted."); setMessageError(true); return; }
+      setMessage("Your request has been saved and is pending admin review. No BC has been added yet."); setReference(""); setScreenshot(null);
       const fileInput = document.getElementById("deposit-screenshot") as HTMLInputElement | null; if (fileInput) fileInput.value = "";
       await loadDeposits();
-    } catch { setMessage("Network error. Please try again."); }
+    } catch { setMessage("Network error. Please try again."); setMessageError(true); }
     finally { setSubmitting(false); }
   }
 
   return (
-    <main className="wg-wallet-shell">
-      <header className="wg-topbar" style={{ margin: "-18px -14px 18px" }}><Link className="wg-back" href="/profile" aria-label="Back to profile">‹</Link><Link className="wg-brand" href="/"><span className="wg-mark">W</span><span>WOO <span>TITAN</span></span></Link><span className="wg-top-label">MY WALLET</span></header>
-      <section className="wg-page-intro"><p className="wg-kicker">PLAYER WALLET</p><h1>Wallet <span>History</span></h1><p>Your BetCoin balance and confirmed wallet transactions.</p></section>
-      <section className="wg-balance-card" aria-label="Available BetCoin balance"><span>PLAYABLE BALANCE</span><strong>{balance.toLocaleString("en-IN")} <small>BC</small></strong><div className="wg-balance-caption">Live balance from your wallet account</div><div className="wg-wallet-hero-orb" aria-hidden="true">₿</div></section>
+    <main className="wt-app wt-wallet-page">
+      <header className="wt-header wallet-header"><Link className="wt-back" href="/profile">‹ <span>Back</span></Link><Link className="wt-brand" href="/"><span className="wt-brand-mark">W</span><span>WOO <b>TITAN</b></span></Link><span className="wallet-header-tag">MY WALLET</span></header>
+      <section className="wallet-intro"><p className="wallet-eyebrow">PLAYER FINANCE CENTRE</p><h1>Your wallet,<br /><span>your control.</span></h1><p>Track your BetCoin balance, submit a deposit reference and follow every request.</p></section>
+      <section className="wallet-balance-card"><div className="wallet-balance-top"><span>AVAILABLE PLAYABLE BALANCE</span><span className="wallet-live-dot">● LIVE</span></div><strong>{balance.toLocaleString("en-IN")} <small>BC</small></strong><div className="wallet-balance-bottom"><span>Only posted ledger transactions affect this balance.</span><span className="wallet-coin-mark">W</span></div></section>
 
-      <section className="wg-panel" style={{ marginBottom: 14 }}>
-        <div className="wg-section-heading"><span className="wg-step">01</span><div><p className="wg-kicker">ADD FUNDS REQUEST</p><h2>Submit deposit request</h2><p>Choose an amount and enter the payment reference / UTR.</p></div></div>
-        <form onSubmit={submitDeposit} style={{ display: "grid", gap: 12 }}>
-          <label style={{ display: "grid", gap: 7, fontSize: 12, color: "#ddd" }}>Deposit amount
-            <select value={amount} onChange={e => setAmount(e.target.value)} style={{ width: "100%", minHeight: 44, borderRadius: 9, border: "1px solid #49443a", background: "#171717", color: "#f5e8c7", padding: "0 12px" }}>{AMOUNTS.map(v => <option key={v} value={v}>₹{v.toLocaleString("en-IN")}</option>)}</select>
-          </label>
-          <label style={{ display: "grid", gap: 7, fontSize: 12, color: "#ddd" }}>Payment reference ID / UTR
-            <input required minLength={4} maxLength={100} value={reference} onChange={e => setReference(e.target.value)} placeholder="Enter your reference ID" autoComplete="off" style={{ width: "100%", minHeight: 44, borderRadius: 9, border: "1px solid #49443a", background: "#171717", color: "#fff", padding: "0 12px" }} />
-          </label>
-          <label style={{ display: "grid", gap: 7, fontSize: 12, color: "#ddd" }}>Payment screenshot <span style={{ color: "#aaa", fontSize: 10 }}>Optional · JPG, PNG or WEBP · maximum 5 MB · deleted after 7 days</span>
-            <input id="deposit-screenshot" type="file" accept="image/jpeg,image/png,image/webp" onChange={onFileChange} style={{ width: "100%", color: "#ccc", fontSize: 11 }} />
-          </label>
-          {screenshot && <p style={{ margin: 0, color: "#b8d9c2", fontSize: 10 }}>Selected: {screenshot.name}</p>}
-          <button type="submit" disabled={submitting} style={{ minHeight: 44, border: 0, borderRadius: 9, background: "linear-gradient(110deg,#f4d78b,#d5a746)", color: "#201707", fontWeight: 900 }}>{submitting ? "Submitting…" : "Submit deposit request"}</button>
+      <section className="wallet-section wallet-deposit-section">
+        <div className="wallet-section-heading"><div className="wallet-section-index">01</div><div><p className="wallet-eyebrow">ADD FUNDS</p><h2>New deposit request</h2><p>Choose your amount and submit the payment reference.</p></div></div>
+        <div className="wallet-qr-notice"><div className="wallet-qr-icon">▦</div><div><strong>Payment QR setup is pending</strong><p>Do not transfer money until the official payment QR is displayed here. The admin QR panel is the next stage.</p></div></div>
+        <form onSubmit={submitDeposit} className="wallet-deposit-form">
+          <div className="wallet-field-label"><span>SELECT DEPOSIT AMOUNT</span><small>INR</small></div>
+          <div className="wallet-amount-grid">{AMOUNTS.map(value => <button type="button" key={value} className={`wallet-amount-option ${amount === value ? "selected" : ""}`} onClick={() => setAmount(value)} aria-pressed={amount === value}><span>₹</span>{value.toLocaleString("en-IN")}{amount === value && <i>✓</i>}</button>)}</div>
+          <label className="wallet-input-label" htmlFor="deposit-reference">PAYMENT REFERENCE ID / UTR</label>
+          <input id="deposit-reference" className="wallet-text-input" required minLength={4} maxLength={100} value={reference} onChange={e => setReference(e.target.value)} placeholder="Enter your UTR or reference ID" autoComplete="off" />
+          <label className="wallet-input-label" htmlFor="deposit-screenshot">PAYMENT SCREENSHOT <small>OPTIONAL</small></label>
+          <label className="wallet-upload-box" htmlFor="deposit-screenshot"><span className="wallet-upload-icon">↑</span><span><strong>{screenshot ? screenshot.name : "Tap to upload screenshot"}</strong><small>JPG, PNG or WEBP · Maximum 5 MB</small></span><b>{screenshot ? "READY" : "BROWSE"}</b></label>
+          <input id="deposit-screenshot" className="wallet-file-input" type="file" accept="image/jpeg,image/png,image/webp" onChange={onFileChange} />
+          <button type="submit" className="wallet-submit-button" disabled={submitting}>{submitting ? "SAVING REQUEST…" : "SUBMIT DEPOSIT REQUEST  →"}</button>
         </form>
-        <div className="wg-info-note" style={{ marginTop: 12 }}><span>ⓘ</span><p>Submitting a request does not add BC. Admin review is required. Your reference ID can only be submitted once.</p></div>
-        {message && <p role="status" className="wg-message" style={{ overflowWrap: "anywhere" }}>{message} {message.includes("log in") && <Link href="/login">Log in</Link>}</p>}
+        <div className="wallet-security-hint"><span>ⓘ</span><p>Submitting a request does not add BC. Admin verification is required. A reference ID / UTR can only be submitted once across the platform. Screenshots expire after 7 days and are cleared by the deposit service; request history is retained.</p></div>
+        {message && <p role="status" className={`wallet-feedback ${messageError ? "error" : "success"}`}>{message} {message.includes("log in") && <Link href="/login">Log in</Link>}</p>}
       </section>
 
-      <section className="wg-panel" style={{ marginBottom: 14 }}>
-        <div className="wg-section-heading"><span className="wg-step">02</span><div><p className="wg-kicker">REQUEST TRACKER</p><h2>My deposit requests</h2><p>Latest 50 submitted requests.</p></div></div>
-        {loading ? <p className="wg-muted">Loading requests…</p> : requests.length === 0 ? <div className="wg-info-note"><span>ⓘ</span><p>You have not submitted any deposit requests yet.</p></div> : <div className="wg-request-list">{requests.map(req => <article className="wg-request-row" key={req.id}><div><strong>₹{Number(req.amount_inr).toLocaleString("en-IN")} deposit request</strong><div className="wg-helper">Ref: {req.reference_id}</div></div><span className={`request-status ${req.status.toLowerCase()}`}>{req.status}</span><small>{new Date(req.submitted_at).toLocaleString("en-IN")} {req.has_screenshot ? "· Screenshot attached" : "· No screenshot"}{req.review_reason ? ` · ${req.review_reason}` : ""}</small></article>)}</div>}
+      <section className="wallet-section"><div className="wallet-section-heading"><div className="wallet-section-index">02</div><div><p className="wallet-eyebrow">REQUEST TRACKER</p><h2>Deposit activity</h2><p>Your latest 50 deposit requests.</p></div></div>
+        {loading ? <p className="wallet-empty">Loading deposit activity…</p> : requests.length === 0 ? <div className="wallet-empty"><span>◷</span><strong>No deposit requests yet</strong><small>Your submitted requests and their review status will appear here.</small></div> : <div className="wallet-record-list">{requests.map(req => <article className="wallet-record" key={req.id}><div className="wallet-record-main"><div><strong>₹{Number(req.amount_inr).toLocaleString("en-IN")}</strong><small>REF: {req.reference_id}</small></div><span className={`wallet-status ${req.status.toLowerCase()}`}>{req.status}</span></div><div className="wallet-record-meta"><span>{formatDate(req.submitted_at)}</span><span>{req.has_screenshot ? "▣ Screenshot attached" : "No screenshot"}</span></div>{req.review_reason && <p className="wallet-review-note">Review note: {req.review_reason}</p>}</article>)}</div>}
       </section>
 
-      <section className="wg-panel"><div className="wg-section-heading"><span className="wg-step">03</span><div><p className="wg-kicker">ACCOUNT ACTIVITY</p><h2>Transaction history</h2><p>Latest 50 posted transactions affecting your playable balance.</p></div></div>
-        {loading ? <p className="wg-muted">Loading wallet history…</p> : transactions.length === 0 ? <div className="wg-info-note"><span>ⓘ</span><p>No posted wallet transactions yet. When a valid transaction is posted, it will appear here.</p></div> : <div className="wg-request-list">{transactions.map(tx => { const value = Number(tx.change_units || 0); const positive = value > 0; return <article className="wg-request-row" key={tx.posting_number}><div><strong>{labelFor(tx.transaction_type)}</strong><div className="wg-helper">{tx.description}</div></div><strong style={{ color: positive ? "var(--wg-green)" : value < 0 ? "var(--wg-red)" : "var(--wg-muted)" }}>{positive ? "+" : ""}{value.toLocaleString("en-IN")} BC</strong><small>{new Date(tx.posted_at).toLocaleString("en-IN")} · Ref #{tx.posting_number}</small></article>; })}</div>}
+      <section className="wallet-section"><div className="wallet-section-heading"><div className="wallet-section-index">03</div><div><p className="wallet-eyebrow">LEDGER RECORD</p><h2>Transaction history</h2><p>Latest 50 posted wallet transactions.</p></div></div>
+        {loading ? <p className="wallet-empty">Loading wallet history…</p> : transactions.length === 0 ? <div className="wallet-empty"><span>⌁</span><strong>No posted transactions</strong><small>Completed wallet activity will be listed here.</small></div> : <div className="wallet-record-list">{transactions.map(tx => { const value = Number(tx.change_units || 0); const positive = value > 0; return <article className="wallet-record" key={tx.posting_number}><div className="wallet-record-main"><div><strong>{labelFor(tx.transaction_type)}</strong><small>{tx.description}</small></div><b className={positive ? "wallet-positive" : value < 0 ? "wallet-negative" : ""}>{positive ? "+" : ""}{value.toLocaleString("en-IN")} BC</b></div><div className="wallet-record-meta"><span>{formatDate(tx.posted_at)}</span><span>POSTING #{tx.posting_number}</span></div></article>; })}</div>}
       </section>
-      <div className="wg-wallet-security-note"><span>♢</span><p>History is read-only. Only successfully posted ledger transactions are shown. Deposit requests require admin review and do not directly change BC.</p></div>
+      <footer className="wallet-footer">WOO TITAN <span>•</span> SECURE WALLET RECORDS</footer>
+      <style jsx>{`
+        .wt-wallet-page{max-width:760px;padding-bottom:34px}.wallet-header{height:64px;border-bottom:1px solid #ffffff10}.wallet-header-tag{font-size:8px;letter-spacing:1.6px;color:#b6aa8e}.wallet-intro{padding:27px 2px 19px}.wallet-eyebrow{margin:0 0 7px;color:#d9b45d;font-size:9px;font-weight:900;letter-spacing:2px}.wallet-intro h1{font:800 clamp(31px,8vw,43px)/1.05 Manrope,sans-serif;letter-spacing:-1.7px;margin:0;color:#f8f5ed}.wallet-intro h1 span{color:#e5bd62}.wallet-intro>p:last-child{max-width:370px;color:#a8a49a;font-size:11px;line-height:1.65;margin:11px 0 0}.wallet-balance-card{position:relative;overflow:hidden;padding:18px 18px 15px;border:1px solid #5c4b2b;border-radius:18px;background:radial-gradient(ellipse at 92% 0%,#5a4825 0,transparent 47%),linear-gradient(115deg,#29271f,#171717 75%);box-shadow:0 13px 35px #0005;margin-bottom:19px}.wallet-balance-top,.wallet-balance-bottom{display:flex;align-items:center;justify-content:space-between;gap:10px}.wallet-balance-top>span:first-child{font-size:8px;letter-spacing:1.5px;color:#c6b991;font-weight:800}.wallet-live-dot{font-size:8px;color:#65d29b;letter-spacing:1px}.wallet-balance-card>strong{display:block;margin:12px 0 10px;color:#f4d78b;font:800 clamp(34px,9vw,43px)/1 Manrope,sans-serif;letter-spacing:-1px}.wallet-balance-card>strong small{font-size:13px;letter-spacing:0}.wallet-balance-bottom{border-top:1px solid #ffffff12;padding-top:10px;color:#9d998f;font-size:9px}.wallet-coin-mark{display:grid;place-items:center;width:27px;height:27px;border-radius:9px;background:linear-gradient(145deg,#f4d78b,#a8792d);color:#21190b;font:900 16px Manrope}.wallet-section{padding:16px;margin-bottom:13px;border:1px solid #35332e;border-radius:17px;background:linear-gradient(145deg,#242424,#1c1c1c)}.wallet-section-heading{display:flex;align-items:flex-start;gap:11px;margin-bottom:16px}.wallet-section-index{flex:0 0 30px;height:30px;display:grid;place-items:center;border:1px solid #68532e;border-radius:9px;background:#302819;color:#f1d58d;font:800 11px Manrope}.wallet-section-heading .wallet-eyebrow{margin:1px 0 5px;font-size:8px}.wallet-section-heading h2{font:800 18px Manrope;margin:0 0 4px;color:#f4f0e7;letter-spacing:-.4px}.wallet-section-heading p:last-child{margin:0;color:#9e9a91;font-size:10px;line-height:1.45}.wallet-qr-notice{display:flex;align-items:center;gap:11px;padding:12px;border:1px dashed #79613a;border-radius:12px;background:#282317;margin-bottom:16px}.wallet-qr-icon{flex:0 0 37px;height:37px;display:grid;place-items:center;border-radius:10px;background:#42351e;color:#f1d58d;font-size:22px}.wallet-qr-notice strong{font-size:10px;color:#f0d58f}.wallet-qr-notice p{font-size:9px;line-height:1.5;color:#b8ad96;margin:4px 0 0}.wallet-field-label{display:flex;justify-content:space-between;color:#c8c1b3;font-size:8px;letter-spacing:1.2px;font-weight:900;margin:0 0 8px}.wallet-field-label small{color:#9c8a62}.wallet-amount-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:16px}.wallet-amount-option{position:relative;min-height:54px;border:1px solid #44413a;border-radius:10px;background:#151515;color:#e8e2d5;font:800 14px Manrope}.wallet-amount-option>span{font-size:10px;color:#c6a65f;margin-right:2px}.wallet-amount-option.selected{border-color:#e5bd62;background:linear-gradient(145deg,#3a301d,#272116);color:#f5d98e;box-shadow:inset 0 0 0 1px #e5bd6230}.wallet-amount-option i{position:absolute;right:6px;top:5px;font-style:normal;font-size:8px;color:#f5d98e}.wallet-input-label{display:block;margin:13px 0 7px;color:#c8c1b3;font-size:8px;letter-spacing:1.2px;font-weight:900}.wallet-input-label small{margin-left:5px;color:#8e887d;font-size:7px}.wallet-text-input{width:100%;height:46px;padding:0 12px;border:1px solid #45413a;border-radius:9px;outline:none;background:#141414;color:#fff;font-size:11px}.wallet-text-input:focus{border-color:#d7b35f;box-shadow:0 0 0 3px #d7b35f18}.wallet-text-input::placeholder{color:#77736c}.wallet-file-input{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}.wallet-upload-box{min-height:61px;display:flex;align-items:center;gap:10px;padding:9px 11px;border:1px dashed #565044;border-radius:10px;background:#171717;cursor:pointer}.wallet-upload-icon{width:34px;height:34px;display:grid;place-items:center;border-radius:9px;background:#332b1d;color:#e8c875;font-size:20px}.wallet-upload-box>span:nth-child(2){display:flex;flex:1;min-width:0;flex-direction:column;gap:4px}.wallet-upload-box strong{font-size:9px;color:#e8e2d5;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.wallet-upload-box small{font-size:8px;color:#8f8b83}.wallet-upload-box>b{font-size:8px;color:#e6c575;letter-spacing:1px}.wallet-submit-button{width:100%;min-height:48px;margin-top:15px;border:0;border-radius:10px;background:linear-gradient(110deg,#f4d78b,#c6963e);color:#21190b;font-size:10px;font-weight:900;letter-spacing:.5px;box-shadow:0 5px 17px #c99a3b25}.wallet-submit-button:disabled{opacity:.6;cursor:wait}.wallet-security-hint{display:flex;gap:8px;margin-top:12px;padding:10px;border-radius:9px;background:#171717;color:#a7a095}.wallet-security-hint>span{color:#d8b65e;font-size:13px}.wallet-security-hint p{font-size:8px;line-height:1.6;margin:0}.wallet-feedback{padding:11px;border-radius:9px;font-size:10px;line-height:1.5;overflow-wrap:anywhere}.wallet-feedback.success{background:#14271f;border:1px solid #28523d;color:#a6e0bd}.wallet-feedback.error{background:#2a1919;border:1px solid #633737;color:#f0b0a8}.wallet-feedback a{color:#f1d58d;text-decoration:underline}.wallet-empty{display:flex;flex-direction:column;align-items:center;gap:7px;padding:24px 12px;border:1px dashed #41403b;border-radius:11px;text-align:center;color:#a39e92}.wallet-empty>span{font-size:22px;color:#c9a858}.wallet-empty strong{font-size:11px;color:#e5dfd2}.wallet-empty small{font-size:9px;line-height:1.5;max-width:240px}.wallet-record-list{display:grid;gap:8px}.wallet-record{padding:12px;border:1px solid #393833;border-radius:11px;background:#171717}.wallet-record-main{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}.wallet-record-main>div{display:flex;min-width:0;flex-direction:column;gap:5px}.wallet-record-main strong{font-size:10px;color:#eee8dc;overflow-wrap:anywhere}.wallet-record-main small{font-size:8px;color:#969187;overflow-wrap:anywhere}.wallet-record-main>b{white-space:nowrap;font:800 11px Manrope;color:#e8d59f}.wallet-record-meta{display:flex;justify-content:space-between;gap:8px;margin-top:10px;padding-top:8px;border-top:1px solid #ffffff0c;color:#8e8a81;font-size:8px}.wallet-status{flex-shrink:0;padding:5px 8px;border-radius:20px;font-size:7px;font-weight:900;letter-spacing:.8px}.wallet-status.pending{background:#3a301c;color:#e9c978}.wallet-status.approved{background:#153324;color:#7ad6a2}.wallet-status.rejected{background:#3a2020;color:#ed9999}.wallet-review-note{margin:9px 0 0;color:#c3a96e;font-size:9px;line-height:1.5}.wallet-positive{color:#6bd49a!important}.wallet-negative{color:#ef8989!important}.wallet-footer{text-align:center;padding:13px 0 5px;color:#716c61;font-size:8px;letter-spacing:1.5px}.wallet-footer span{color:#d7b35f;padding:0 5px}@media(max-width:380px){.wallet-section{padding:13px}.wallet-amount-grid{gap:6px}.wallet-amount-option{font-size:12px;min-height:50px}.wallet-record-meta{font-size:7px}}
+      `}</style>
     </main>
   );
 }
