@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getPool } from "../../../../../../lib/auth";
-import { getAdminSession } from "../../../../../../lib/admin-auth";
+import { getPool } from "../../../../../lib/auth";
+import { getAdminSession } from "../../../../../lib/admin-auth";
 export const runtime="nodejs";
 export const dynamic="force-dynamic";
 type Context={params:Promise<{id:string}>};
