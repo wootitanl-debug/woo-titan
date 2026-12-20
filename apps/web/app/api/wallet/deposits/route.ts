@@ -80,6 +80,8 @@ export async function POST(request: NextRequest) {
   try {
     const player = await getPlayerSession(request);
     if (!player) return NextResponse.json({ authenticated: false, error: "Please log in before submitting a deposit request." }, { status: 401, headers: noStore });
+    const settings = await getPool().query(`SELECT deposits_enabled, qr_image_data IS NOT NULL AS has_qr FROM finance.deposit_payment_settings WHERE settings_id=1`);
+    if (!settings.rows[0]?.deposits_enabled || !settings.rows[0]?.has_qr) return NextResponse.json({ error: "Deposits are currently unavailable. Please check again later." }, { status: 403, headers: noStore });
     const rate = consumeRateLimit(`player-deposit:${player.account_id}:${requestRateKey(request)}`, 8, 60_000);
     if (!rate.allowed) return NextResponse.json({ error: "Too many deposit attempts. Please wait and try again." }, { status: 429, headers: { ...noStore, "Retry-After": String(rate.retryAfterSeconds) } });
 
