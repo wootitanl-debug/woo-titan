@@ -80,15 +80,15 @@ export async function POST(request: NextRequest) {
   try {
     const player = await getPlayerSession(request);
     if (!player) return NextResponse.json({ authenticated: false, error: "Please log in before submitting a deposit request." }, { status: 401, headers: noStore });
-    const settings = await getPool().query(`SELECT deposits_enabled, qr_image_data IS NOT NULL AS has_qr FROM finance.deposit_payment_settings WHERE settings_id=1`);
-    if (!settings.rows[0]?.deposits_enabled || !settings.rows[0]?.has_qr) return NextResponse.json({ error: "Deposits are currently unavailable. Please check again later." }, { status: 403, headers: noStore });
-    const rate = consumeRateLimit(`player-deposit:${player.account_id}:${requestRateKey(request)}`, 8, 60_000);
+        const rate = consumeRateLimit(`player-deposit:${player.account_id}:${requestRateKey(request)}`, 8, 60_000);
     if (!rate.allowed) return NextResponse.json({ error: "Too many deposit attempts. Please wait and try again." }, { status: 429, headers: { ...noStore, "Retry-After": String(rate.retryAfterSeconds) } });
 
     const form = await request.formData();
     const amount = Number(form.get("amountInr"));
     const referenceId = typeof form.get("referenceId") === "string" ? String(form.get("referenceId")).trim() : "";
     if (!ALLOWED_AMOUNTS.has(amount)) return NextResponse.json({ error: "Choose one of the available deposit amounts." }, { status: 400, headers: noStore });
+    const settings = await getPool().query(`SELECT 1 FROM finance.deposit_payment_qrs WHERE amount_inr=$1 AND is_enabled=true`, [amount]);
+    if (!settings.rowCount) return NextResponse.json({ error: "A payment QR is not currently available for this deposit amount." }, { status: 403, headers: noStore });
     if (referenceId.length < 4 || referenceId.length > 100 || !/[A-Za-z0-9]/.test(referenceId)) return NextResponse.json({ error: "Enter a valid payment reference ID / UTR (4–100 characters)." }, { status: 400, headers: noStore });
 
     const upload = form.get("screenshot");
