@@ -6,7 +6,7 @@ import { ChangeEvent, FormEvent, useEffect, useState } from "react";
 type Transaction = { posting_number: string; transaction_type: string; description: string; posted_at: string; change_units: string };
 type DepositRequest = { id: string; amount_inr: number; reference_id: string; status: "PENDING" | "APPROVED" | "REJECTED"; submitted_at: string; reviewed_at?: string | null; review_reason?: string | null; has_screenshot: boolean };
 type Panel = "deposit" | "deposits" | "transactions" | null;
-type DepositSettings = { depositsEnabled: boolean; hasQr: boolean };
+type DepositSettings = { enabledAmounts: number[] };
 const AMOUNTS = [100, 200, 500, 1000, 5000];
 function labelFor(type: string) {
   const labels: Record<string, string> = { DEPOSIT_CREDIT: "Deposit credit", DEPOSIT_REVERSAL: "Deposit reversal", DEPOSIT_BONUS: "Deposit bonus", ATTENDANCE_BONUS: "Attendance bonus", ADMIN_BONUS: "Bonus credit", BET_STAKE: "Game stake", WINNING_PAYOUT: "Winning payout", LOSING_SETTLEMENT: "Game settlement", BET_REFUND: "Bet refund", SETTLEMENT_REVERSAL: "Settlement reversal", REFERRAL_COMMISSION: "Referral commission", AGENT_COMMISSION: "Agent commission", WITHDRAWAL_RESERVATION: "Withdrawal reserved", WITHDRAWAL_APPROVAL: "Withdrawal completed", WITHDRAWAL_RELEASE: "Withdrawal released", ADMIN_MANUAL_CREDIT: "Account credit", ADMIN_MANUAL_DEBIT: "Account debit", CORRECTION: "Account correction" };
@@ -26,12 +26,12 @@ export default function WalletPage() {
   const [screenshot, setScreenshot] = useState<File | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [panel, setPanel] = useState<Panel>(null);
-  const [depositSettings, setDepositSettings] = useState<DepositSettings>({ depositsEnabled: false, hasQr: false });
+  const [depositSettings, setDepositSettings] = useState<DepositSettings>({ enabledAmounts: [] });
   const [settingsLoading, setSettingsLoading] = useState(false);
 
   async function loadDepositSettings() {
     setSettingsLoading(true);
-    try { const response = await fetch("/api/wallet/deposit-settings", { credentials:"same-origin", cache:"no-store" }); const data = await response.json().catch(() => ({})); if (response.ok) setDepositSettings({ depositsEnabled:Boolean(data.depositsEnabled), hasQr:Boolean(data.hasQr) }); else setDepositSettings({ depositsEnabled:false, hasQr:false }); }
+    try { const response = await fetch("/api/wallet/deposit-settings", { credentials:"same-origin", cache:"no-store" }); const data = await response.json().catch(() => ({})); if (response.ok) { const enabledAmounts = Array.isArray(data.enabledAmounts) ? data.enabledAmounts.map(Number).filter((n:number)=>AMOUNTS.includes(n)) : []; setDepositSettings({ enabledAmounts }); if (enabledAmounts.length && !enabledAmounts.includes(amount)) setAmount(enabledAmounts[0]); } else setDepositSettings({ enabledAmounts: [] }); }
     finally { setSettingsLoading(false); }
   }
 
@@ -102,10 +102,10 @@ export default function WalletPage() {
         <section className="wallet-modal" role="dialog" aria-modal="true" aria-labelledby="wallet-modal-title">
           <div className="modal-heading"><div><p className="wallet-eyebrow">WOO TITAN WALLET</p><h2 id="wallet-modal-title">{panel === "deposit" ? "New deposit request" : panel === "deposits" ? "Deposit activity" : "Transaction history"}</h2></div><button className="modal-close" aria-label="Close popup" onClick={() => !submitting && setPanel(null)}>×</button></div>
           {panel === "deposit" && <>
-            {settingsLoading ? <div className="wallet-qr-notice"><div className="wallet-qr-icon">◌</div><div><strong>Checking payment availability…</strong><p>Please wait while we load the current deposit settings.</p></div></div> : depositSettings.depositsEnabled && depositSettings.hasQr ? <div className="wallet-live-qr"><p>OFFICIAL PAYMENT QR</p><img src="/api/wallet/deposit-settings/qr" alt="Official payment QR code"/><small>Scan this QR using your payment app. Verify the payee details before sending any payment.</small></div> : <div className="wallet-qr-notice"><div className="wallet-qr-icon">▦</div><div><strong>Deposits are currently unavailable</strong><p>The official payment QR has not been enabled by an administrator. Please do not transfer money. Try again later.</p></div></div>}
-            {depositSettings.depositsEnabled && depositSettings.hasQr && !settingsLoading && <form onSubmit={submitDeposit} className="wallet-deposit-form">
+            {settingsLoading ? <div className="wallet-qr-notice"><div className="wallet-qr-icon">◌</div><div><strong>Checking payment availability…</strong><p>Please wait while we load the current deposit settings.</p></div></div> : depositSettings.enabledAmounts.includes(amount) ? <div className="wallet-live-qr"><p>OFFICIAL PAYMENT QR · ₹{amount.toLocaleString("en-IN")}</p><img src={`/api/wallet/deposit-settings/qr?amount=${amount}`} alt={`Official payment QR for ₹${amount.toLocaleString("en-IN")}`}/><small>Scan this QR using your payment app. Verify the payee details before sending any payment.</small></div> : <div className="wallet-qr-notice"><div className="wallet-qr-icon">▦</div><div><strong>No deposit amounts are currently available</strong><p>The administrator has not enabled any payment QR. Please do not transfer money. Try again later.</p></div></div>}
+            {depositSettings.enabledAmounts.length > 0 && !settingsLoading && <form onSubmit={submitDeposit} className="wallet-deposit-form">
               <div className="wallet-field-label"><span>SELECT DEPOSIT AMOUNT</span><small>INR</small></div>
-              <div className="wallet-amount-grid">{AMOUNTS.map(value => <button type="button" key={value} className={`wallet-amount-option ${amount === value ? "selected" : ""}`} onClick={() => setAmount(value)} aria-pressed={amount === value}><span>₹</span>{value.toLocaleString("en-IN")}{amount === value && <i>✓</i>}</button>)}</div>
+              <div className="wallet-amount-grid">{AMOUNTS.filter(value => depositSettings.enabledAmounts.includes(value)).map(value => <button type="button" key={value} className={`wallet-amount-option ${amount === value ? "selected" : ""}`} onClick={() => setAmount(value)} aria-pressed={amount === value}><span>₹</span>{value.toLocaleString("en-IN")}{amount === value && <i>✓</i>}</button>)}</div>
               <label className="wallet-input-label" htmlFor="deposit-reference">PAYMENT REFERENCE ID / UTR</label>
               <input id="deposit-reference" className="wallet-text-input" required minLength={4} maxLength={100} value={reference} onChange={e => setReference(e.target.value)} placeholder="Enter your UTR or reference ID" autoComplete="off" />
               <label className="wallet-input-label" htmlFor="deposit-screenshot">PAYMENT SCREENSHOT <small>OPTIONAL</small></label>
@@ -113,7 +113,7 @@ export default function WalletPage() {
               <input id="deposit-screenshot" className="wallet-file-input" type="file" accept="image/jpeg,image/png,image/webp" onChange={onFileChange} />
               <button type="submit" className="wallet-submit-button" disabled={submitting}>{submitting ? "SAVING REQUEST…" : "SUBMIT DEPOSIT REQUEST  →"}</button>
             </form>}
-            {depositSettings.depositsEnabled && depositSettings.hasQr && !settingsLoading && <div className="wallet-security-hint"><span>ⓘ</span><p>Reference IDs can only be submitted once across the platform. Screenshots are intended for temporary verification; deposit history is retained.</p></div>}
+            {depositSettings.enabledAmounts.length > 0 && !settingsLoading && <div className="wallet-security-hint"><span>ⓘ</span><p>Reference IDs can only be submitted once across the platform. Screenshots are intended for temporary verification; deposit history is retained.</p></div>}
             {message && <p role="status" className={`wallet-feedback ${messageError ? "error" : "success"}`}>{message}</p>}
           </>}
           {panel === "deposits" && <div className="modal-records">{loading ? <p className="wallet-empty">Loading deposit activity…</p> : requests.length === 0 ? <div className="wallet-empty"><span>◷</span><strong>No deposit requests yet</strong><small>Your submitted requests and their review status will appear here.</small></div> : requests.map(req => <article className="wallet-record" key={req.id}><div className="wallet-record-main"><div><strong>₹{Number(req.amount_inr).toLocaleString("en-IN")}</strong><small>REF: {req.reference_id}</small></div><span className={`wallet-status ${req.status.toLowerCase()}`}>{req.status}</span></div><div className="wallet-record-meta"><span>{formatDate(req.submitted_at)}</span><span>{req.has_screenshot ? "▣ Screenshot attached" : "No screenshot"}</span></div>{req.review_reason && <p className="wallet-review-note">Review note: {req.review_reason}</p>}</article>)}</div>}
