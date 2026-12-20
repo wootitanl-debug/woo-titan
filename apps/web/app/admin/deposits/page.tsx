@@ -22,6 +22,29 @@ export default function AdminDepositsPage() {
   const [settingsNotice, setSettingsNotice] = useState("");
   const currentQr = settings.find(x => x.amount === qrAmount);
 
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError("");
+    try {
+      const params = new URLSearchParams({ q, status });
+      const response = await fetch(`/api/admin/deposits?${params.toString()}`, { cache: "no-store" });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Unable to load deposit requests.");
+      setRows(Array.isArray(data.requests) ? data.requests : []);
+      setCounts(data.counts || { total: 0, pending: 0, approved: 0, rejected: 0 });
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Unable to load deposit requests.");
+      setRows([]);
+      setCounts({ total: 0, pending: 0, approved: 0, rejected: 0 });
+    } finally {
+      setLoading(false);
+    }
+  }, [q, status]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
   const loadSettings = async () => {
     const response = await fetch("/api/admin/deposit-settings", { cache: "no-store" });
     const data = await response.json();
