@@ -40,7 +40,15 @@ export async function GET(request: NextRequest) {
   try {
     const pool = getPool();
     // Player polling keeps rounds moving without a separately billed worker.
-    await tickEngine(pool);
+    // Keep feed reads available even if the engine has a configuration/processing error.
+    try {
+      await tickEngine(pool);
+    } catch (engineError) {
+      console.error(
+        "WinGo engine tick failed:",
+        engineError instanceof Error ? engineError.message : String(engineError)
+      );
+    }
     const [modesResult, currentResult, historyResult] = await Promise.all([
       pool.query(
         `SELECT mode_code, display_name, duration_seconds, betting_window_seconds, is_enabled
@@ -158,7 +166,9 @@ export async function GET(request: NextRequest) {
   } catch (error) {
     console.error(
       "Public game feed lookup failed:",
-      (error as { code?: string }).code || "database_error"
+      error instanceof Error ? error.message : String(error),
+      "code:",
+      (error as { code?: string } | null)?.code || "none"
     );
     return NextResponse.json(
       { error: "Game information is temporarily unavailable." },
