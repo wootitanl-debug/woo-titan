@@ -15,7 +15,7 @@ Create a Background Worker from the same repository and branch as the website.
 
 ## Behaviour
 - Reads global `rounds_enabled`, enabled game modes, timing settings, and operating schedules.
-- Creates up to three periods ahead per enabled mode.
+- Creates up to three future periods ahead per enabled mode; it never creates the currently running period, so the result worker has time to commit each seed before betting opens.
 - Uses a database advisory transaction lock and the unique `(game_mode_id, period_id)` constraint to prevent duplicates.
 - Period IDs are UTC timestamps in `YYYYMMDDHHmmss` format.
 - Opens at the period boundary, closes after the configured betting window, and draws after the configured draw wait.
