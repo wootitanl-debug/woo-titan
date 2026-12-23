@@ -193,7 +193,7 @@ async function advanceRoundStatuses(pool: Pool): Promise<number> {
 async function generateDueResults(pool: Pool, key: Buffer): Promise<number> {
   return inTransaction(pool, async client => {
     const due = await client.query(
-      `SELECT r.id, r.period_id, gm.mode_code,
+      `SELECT r.id, r.period_id, r.status, gm.mode_code,
               s.commitment_hash, s.encrypted_seed,
               ev.event_data AS commitment_data
          FROM game.game_rounds r
@@ -213,7 +213,56 @@ async function generateDueResults(pool: Pool, key: Buffer): Promise<number> {
     );
     let generated = 0;
     for (const round of due.rows) {
-      if (!round.encrypted_seed || !round.commitment_hash || !round.commitment_data) {
+      let seed: Buffer | null = null;
+      let weights: number[] | null = null;
+      let number: number | null = null;
+      let attributes: ReturnType<typeof resultAttributes> | null = null;
+      let probabilityVersionId: unknown = null;
+      let failureReason: string | null = null;
+
+      // Validate/decrypt this round independently. A bad seed or snapshot must
+      // not abort the transaction and block unrelated due rounds in this batch.
+      try {
+        if (!round.encrypted_seed || !round.commitment_hash || !round.commitment_data) {
+          throw new Error("Missing pre-close seed commitment or probability snapshot.");
+        }
+        const parts = String(round.encrypted_seed).split(":");
+        if (parts.length !== 4 || parts[0] !== "v1") {
+          throw new Error("Unsupported encrypted seed format.");
+        }
+        const iv = Buffer.from(parts[1], "base64");
+        const tag = Buffer.from(parts[2], "base64");
+        const ciphertext = Buffer.from(parts[3], "base64");
+        if (iv.length !== 12 || tag.length !== 16 || ciphertext.length === 0) {
+          throw new Error("Encrypted seed payload is malformed.");
+        }
+        const decryptor = createDecipheriv("aes-256-gcm", key, iv);
+        decryptor.setAuthTag(tag);
+        seed = Buffer.concat([decryptor.update(ciphertext), decryptor.final()]);
+        if (seed.length !== 32) throw new Error("Decrypted seed has an invalid length.");
+
+        const actualCommitment = createHash("sha256").update(seed).digest();
+        const expectedCommitment = Buffer.from(String(round.commitment_hash), "hex");
+        if (actualCommitment.length !== expectedCommitment.length || !timingSafeEqual(actualCommitment, expectedCommitment)) {
+          throw new Error("Seed commitment validation failed.");
+        }
+
+        const commitmentData = round.commitment_data as { weights_basis_points?: unknown; probability_version_id?: unknown };
+        if (!Array.isArray(commitmentData.weights_basis_points) || commitmentData.weights_basis_points.length !== 10) {
+          throw new Error("Invalid committed probability snapshot.");
+        }
+        weights = commitmentData.weights_basis_points.map(Number);
+        if (weights.some(weight => !Number.isInteger(weight) || weight <= 0) || weights.reduce((a, b) => a + b, 0) !== MODULUS) {
+          throw new Error("Invalid committed probability weights.");
+        }
+        probabilityVersionId = commitmentData.probability_version_id ?? null;
+        number = deriveNumber(seed, weights);
+        attributes = resultAttributes(number);
+      } catch (error) {
+        failureReason = error instanceof Error ? error.message : "Unknown seed or fairness validation error.";
+      }
+
+      if (failureReason) {
         await client.query(
           `UPDATE game.game_rounds SET status = 'SUSPENDED' WHERE id = $1`, [round.id]
         );
@@ -222,41 +271,22 @@ async function generateDueResults(pool: Pool, key: Buffer): Promise<number> {
              (round_id, verification_status, commitment_valid, derivation_valid,
               verification_details, verified_at, verifier_version)
            VALUES ($1,'FAILED',false,false,$2::jsonb,now(),$3)`,
-          [round.id, JSON.stringify({ reason: "Missing pre-close seed commitment or probability snapshot." }), DERIVATION_VERSION]
+          [round.id, JSON.stringify({ reason: failureReason }), DERIVATION_VERSION]
         );
         await client.query(
-          `INSERT INTO game.game_round_events (round_id,event_type,old_status,new_status,actor_type,reason)
-           VALUES ($1,'ROUND_SUSPENDED','BETTING_CLOSED','SUSPENDED','WORKER','Fairness commitment missing at draw time')`,
-          [round.id]
+          `INSERT INTO game.game_round_events (round_id,event_type,old_status,new_status,actor_type,reason,event_data)
+           VALUES ($1,'ROUND_SUSPENDED',$2,'SUSPENDED','WORKER','Fairness validation failed; result was not generated',$3::jsonb)`,
+          [round.id, round.status, JSON.stringify({ reason: failureReason })]
         );
-        console.error(`[worker] suspended round without pre-close commitment: ${round.period_id}`);
+        console.error(`[worker] suspended round after fairness validation failure mode=${round.mode_code} period=${round.period_id}: ${failureReason}`);
         continue;
       }
 
-      const parts = String(round.encrypted_seed).split(":");
-      if (parts.length !== 4 || parts[0] !== "v1") throw new Error(`Unsupported encrypted seed format for ${round.id}`);
-      const iv = Buffer.from(parts[1], "base64");
-      const tag = Buffer.from(parts[2], "base64");
-      const ciphertext = Buffer.from(parts[3], "base64");
-      const decryptor = createDecipheriv("aes-256-gcm", key, iv);
-      decryptor.setAuthTag(tag);
-      const seed = Buffer.concat([decryptor.update(ciphertext), decryptor.final()]);
-      const actualCommitment = createHash("sha256").update(seed).digest();
-      const expectedCommitment = Buffer.from(String(round.commitment_hash), "hex");
-      if (actualCommitment.length !== expectedCommitment.length || !timingSafeEqual(actualCommitment, expectedCommitment)) {
-        throw new Error(`Seed commitment validation failed for round ${round.id}`);
+      // These values are populated together by the validation block above.
+      if (!seed || !weights || number === null || !attributes) {
+        throw new Error(`Internal worker validation state error for round ${round.id}`);
       }
-
-      const commitmentData = round.commitment_data as { weights_basis_points?: unknown; probability_version_id?: unknown };
-      if (!Array.isArray(commitmentData.weights_basis_points) || commitmentData.weights_basis_points.length !== 10) {
-        throw new Error(`Invalid committed probability snapshot for round ${round.id}`);
-      }
-      const weights = commitmentData.weights_basis_points.map(Number);
-      if (weights.some(weight => !Number.isInteger(weight) || weight <= 0) || weights.reduce((a, b) => a + b, 0) !== MODULUS) {
-        throw new Error(`Invalid committed probability weights for round ${round.id}`);
-      }
-      const number = deriveNumber(seed, weights);
-      const attributes = resultAttributes(number);
+      const commitmentHash = String(round.commitment_hash);
       await client.query(`UPDATE game.game_rounds SET status = 'DRAWING' WHERE id = $1`, [round.id]);
       await client.query(
         `INSERT INTO game.game_round_results
@@ -265,10 +295,10 @@ async function generateDueResults(pool: Pool, key: Buffer): Promise<number> {
          ON CONFLICT (round_id) DO NOTHING`,
         [round.id, number, attributes.color, attributes.size, DERIVATION_VERSION, JSON.stringify({
           colors: attributes.colors,
-          probability_version_id: commitmentData.probability_version_id,
+          probability_version_id: probabilityVersionId,
           weights_basis_points: weights,
           bucket: deriveBucket(seed),
-          commitment_hash: round.commitment_hash,
+          commitment_hash: commitmentHash,
           commitment_algorithm: COMMITMENT_ALGORITHM
         })]
       );
@@ -280,13 +310,13 @@ async function generateDueResults(pool: Pool, key: Buffer): Promise<number> {
         `INSERT INTO game.game_fairness_verifications
            (round_id,verification_status,commitment_valid,derivation_valid,verification_details,verified_at,verifier_version)
          VALUES ($1,'PASSED',true,true,$2::jsonb,now(),$3)`,
-        [round.id, JSON.stringify({ result_number: number, probability_version_id: commitmentData.probability_version_id,
-          commitment_hash: round.commitment_hash, derivation_version: DERIVATION_VERSION }), DERIVATION_VERSION]
+        [round.id, JSON.stringify({ result_number: number, probability_version_id: probabilityVersionId,
+          commitment_hash: commitmentHash, derivation_version: DERIVATION_VERSION }), DERIVATION_VERSION]
       );
       await client.query(
         `INSERT INTO game.game_round_events (round_id,event_type,old_status,new_status,actor_type,reason,event_data)
-         VALUES ($1,'RESULT_FINALIZED','BETTING_CLOSED','DRAWING','WORKER','Deterministic weighted result generated and seed revealed',$2::jsonb)`,
-        [round.id, JSON.stringify({ result_number: number, commitment_hash: round.commitment_hash })]
+         VALUES ($1,'RESULT_FINALIZED',$3,'DRAWING','WORKER','Deterministic weighted result generated and seed revealed',$2::jsonb)`,
+        [round.id, JSON.stringify({ result_number: number, commitment_hash: commitmentHash }), round.status]
       );
       generated += 1;
       console.info(`[worker] result finalized mode=${round.mode_code} period=${round.period_id} result=${number}`);
