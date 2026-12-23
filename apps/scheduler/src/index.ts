@@ -29,9 +29,20 @@ function isWithinOperatingSchedule(mode: ModeRow, startMs: number): boolean {
   }).formatToParts(new Date(startMs));
   const part = (type: Intl.DateTimeFormatPartTypes) => parts.find(x => x.type === type)?.value ?? "";
   const weekdays: Record<string, number> = {Sun:0,Mon:1,Tue:2,Wed:3,Thu:4,Fri:5,Sat:6};
+  const localTime = `${part("hour")}:${part("minute")}`;
+  // The database's all-day default is 00:00–23:59. Treat that exact
+  // seven-day configuration as midnight-to-midnight so 30-second modes
+  // do not lose the final minute of every day. Explicit narrower windows
+  // retain their configured exclusive end time.
+  const allDays = mode.days_of_week.length === 7 &&
+    [0,1,2,3,4,5,6].every(day => mode.days_of_week.includes(day));
+  const endTime = mode.start_time.slice(0,5) === "00:00" &&
+    mode.end_time.slice(0,5) === "23:59" && allDays
+      ? "24:00"
+      : mode.end_time.slice(0,5);
   return mode.days_of_week.includes(weekdays[part("weekday")]) &&
-    `${part("hour")}:${part("minute")}` >= mode.start_time.slice(0,5) &&
-    `${part("hour")}:${part("minute")}` < mode.end_time.slice(0,5);
+    localTime >= mode.start_time.slice(0,5) &&
+    localTime < endTime;
 }
 async function loadModes(client: PoolClient): Promise<ModeRow[]> {
   const settings = await client.query(
