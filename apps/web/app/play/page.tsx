@@ -11,6 +11,7 @@ const modes = [
 ];
 
 type Round = {
+  id: string;
   period_id: string;
   status: string;
   scheduled_at: string;
@@ -43,6 +44,7 @@ type Result = {
 
 type FeedMode = { mode_code: string; currentRound: Round | null; recentResults: Result[] };
 type Feed = { modes: FeedMode[]; serverTime: string };
+type MyBet = { id: string; status: string; total_stake_units: string; total_fee_units: string; total_contract_units: string; accepted_at: string; settled_at: string | null; period_id: string; mode_code: string; result_number: number | null; selections: Array<{ type: string; code: string; stake_units: number; outcome: string | null; payout_units: number | null }> };
 
 function formatCountdown(ms: number) {
   const total = Math.max(0, Math.ceil(ms / 1000));
@@ -68,6 +70,12 @@ export default function PlayPage() {
   const [feedError, setFeedError] = useState(false);
   const [clockNow, setClockNow] = useState(Date.now());
   const [expandedProof, setExpandedProof] = useState<string | null>(null);
+  const [playerBalance, setPlayerBalance] = useState<number | null>(null);
+  const [authenticated, setAuthenticated] = useState(false);
+  const [myBets, setMyBets] = useState<MyBet[]>([]);
+  const [betSubmitting, setBetSubmitting] = useState(false);
+  const [betMessage, setBetMessage] = useState("");
+  const [pendingBetKey, setPendingBetKey] = useState<string | null>(null);
   const total = useMemo(() => amount * multiplier * quantity, [amount, multiplier, quantity]);
   const currentMode = modes.find((m) => m.id === mode)!;
   const modeFeed = feed?.modes.find((m) => m.mode_code === currentMode.code);
@@ -101,7 +109,17 @@ export default function PlayPage() {
       }
     };
     void load();
-    const poll = window.setInterval(() => void load(), 3000);
+    const loadPlayer = async () => {
+      try {
+        const response = await fetch("/api/auth/me", { cache: "no-store" });
+        if (!response.ok) { setAuthenticated(false); setPlayerBalance(null); return; }
+        const data = await response.json();
+        setAuthenticated(true);
+        setPlayerBalance(Number(data.player?.balanceBC ?? 0));
+      } catch { setAuthenticated(false); }
+    };
+    void loadPlayer();
+    const poll = window.setInterval(() => { void load(); void loadPlayer(); }, 5000);
     const clock = window.setInterval(() => setClockNow(Date.now()), 250);
     return () => {
       active = false;
@@ -111,6 +129,7 @@ export default function PlayPage() {
   }, []);
 
   const choose = (type: string, value: string) => {
+    setPendingBetKey(null);
     setSelection({ type, value });
     setAmount(1);
     setMultiplier(1);
@@ -118,6 +137,41 @@ export default function PlayPage() {
     setPopup(true);
   };
   const close = () => setPopup(false);
+  const loadMyBets = async () => {
+    try {
+      const response = await fetch("/api/game/bets", { cache: "no-store" });
+      if (!response.ok) { setMyBets([]); return; }
+      const data = await response.json();
+      setMyBets(Array.isArray(data.bets) ? data.bets : []);
+    } catch { setMyBets([]); }
+  };
+  const placeBet = async () => {
+    if (!authenticated) { setBetMessage("Please sign in before placing a bet."); return; }
+    if (!currentRound?.id || currentRound.status !== "BETTING_OPEN" || !selection) {
+      setBetMessage("There is no open betting round for this mode. Please wait for the next round."); return;
+    }
+    if (!agree) { setBetMessage("Please agree to the Game Rules before continuing."); return; }
+    setBetSubmitting(true); setBetMessage("");
+    const requestKey = pendingBetKey || crypto.randomUUID();
+    setPendingBetKey(requestKey);
+    const type = selection.type === "colour" ? "COLOR" : selection.type === "number" ? "NUMBER" : "SIZE";
+    const code = selection.type === "colour" ? selection.value.toUpperCase() : selection.value.toUpperCase();
+    try {
+      const response = await fetch("/api/game/bets", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ roundId: currentRound.id, idempotencyKey: requestKey,
+          selections: [{ type, code, stakeUnits: total }] })
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) { setPendingBetKey(null); setBetMessage(data.error || "Your bet could not be accepted."); return; }
+      setPendingBetKey(null);
+      setBetMessage(`Bet accepted. ${total.toLocaleString("en-IN")} BC stake recorded.`);
+      setPlayerBalance(value => value === null ? null : value - total);
+      await loadMyBets();
+      window.setTimeout(() => setPopup(false), 900);
+    } catch { setBetMessage("Network error. Please check your bet history before trying again."); }
+    finally { setBetSubmitting(false); }
+  };
   const statusText = currentRound ? currentRound.status.replaceAll("_", " ") : feedError ? "Feed unavailable" : "Waiting for round";
 
   return <div className="wt-reference-play">
@@ -129,8 +183,8 @@ export default function PlayPage() {
 
     <main className="wg-game">
       <section className="wg-wallet" aria-label="Wallet balance">
-        <div className="wallet-topline"><span className="eyebrow">AVAILABLE BALANCE</span><button className="refresh-balance" type="button" aria-label="Refresh balance">↻</button></div>
-        <div className="wg-balance"><strong>—</strong><span className="balance-unit">BC</span></div>
+        <div className="wallet-topline"><span className="eyebrow">AVAILABLE BALANCE</span><button className="refresh-balance" type="button" aria-label="Refresh balance" onClick={async () => { const r = await fetch("/api/auth/me", { cache: "no-store" }); if (r.ok) { const d = await r.json(); setAuthenticated(true); setPlayerBalance(Number(d.player?.balanceBC ?? 0)); } }}>↻</button></div>
+        <div className="wg-balance"><strong>{playerBalance === null ? "—" : playerBalance.toLocaleString("en-IN")}</strong><span className="balance-unit">BC</span></div>
         <div className="wg-wallet-actions"><Link href="/profile" className="wallet-deposit">Add funds <span>＋</span></Link><Link href="/profile" className="wallet-withdraw">Withdraw <span>↗</span></Link></div>
       </section>
 
@@ -158,10 +212,12 @@ export default function PlayPage() {
 
       <section className="wg-history" id="history">
         <div className="history-title"><div><span className="eyebrow">ROUND ACTIVITY</span><h2>Results &amp; history</h2></div><span className="history-live">{feedError ? "Connection issue" : feed ? "Live feed connected" : "Connecting…"}</span></div>
-        <div className="tabs">{[["history", "Game history"], ["chart", "Trend chart"], ["myhistory", "My bets"]].map(([id, label]) => <button key={id} className={`tab ${tab === id ? "active" : ""}`} onClick={() => setTab(id)}>{label}</button>)}</div>
+        <div className="tabs">{[["history", "Game history"], ["chart", "Trend chart"], ["myhistory", "My bets"]].map(([id, label]) => <button key={id} className={`tab ${tab === id ? "active" : ""}`} onClick={() => { setTab(id); if (id === "myhistory") void loadMyBets(); }}>{label}</button>)}</div>
         {tab === "history" ? <div className="empty-state" style={{ overflowX: "auto" }}>
           {recentResults.length ? <table style={{ width: "100%", borderCollapse: "collapse", textAlign: "left" }}><thead><tr><th>Period</th><th>Result</th><th>Size</th><th>Fairness</th><th>Proof</th></tr></thead><tbody>{recentResults.map((r) => <tr key={r.period_id}><td>{r.period_id}</td><td><strong>{r.result_number}</strong> · {r.result_color}</td><td>{r.result_size}</td><td>{fairnessLabel(r)}</td><td><button type="button" onClick={() => setExpandedProof(expandedProof === r.period_id ? null : r.period_id)}>{expandedProof === r.period_id ? "Hide" : "View"}</button>{expandedProof === r.period_id && <div style={{ textAlign: "left", overflowWrap: "anywhere", padding: "8px 0" }}><p>Commitment: {r.commitment_hash || "Not available"}</p><p>Revealed seed: {r.revealed_seed || "Not available"}</p><p>Algorithm: {r.commitment_algorithm || "Not available"}</p><p>Verification: {fairnessLabel(r)}</p><p>Commitment valid: {String(r.commitment_valid)}</p><p>Derivation valid: {String(r.derivation_valid)}</p></div>}</td></tr>)}</tbody></table> : feedError ? "Game feed is temporarily unavailable. Retrying automatically." : "No settled and published results are available yet."}
-        </div> : tab === "chart" ? <div className="empty-state">{recentResults.length ? `Latest published results: ${recentResults.slice(0, 10).map((r) => r.result_number).join(" · ")}` : "Trend data will appear after results are published."}</div> : <div className="empty-state">Your personal bets will appear here after authenticated betting is implemented.</div>}
+        </div> : tab === "chart" ? <div className="empty-state">{recentResults.length ? `Latest published results: ${recentResults.slice(0, 10).map((r) => r.result_number).join(" · ")}` : "Trend data will appear after results are published."}</div> : <div className="empty-state" style={{ overflowX: "auto" }}>
+          {!authenticated ? "Sign in to view your bets." : myBets.length ? <table style={{ width: "100%", borderCollapse: "collapse", textAlign: "left" }}><thead><tr><th>Period</th><th>Selection</th><th>Stake</th><th>Status</th><th>Payout</th></tr></thead><tbody>{myBets.map(b => <tr key={b.id}><td>{b.period_id}</td><td>{b.selections.map(x => `${x.type} ${x.code}`).join(", ")}</td><td>{Number(b.total_stake_units).toLocaleString("en-IN")} BC</td><td>{b.status}</td><td>{b.selections.reduce((sum, x) => sum + Number(x.payout_units || 0), 0).toLocaleString("en-IN")} BC</td></tr>)}</tbody></table> : "No bets have been placed yet."}
+        </div>}
       </section>
     </main>
 
@@ -169,14 +225,14 @@ export default function PlayPage() {
       <section className="stake-popup" role="dialog" aria-modal="true" aria-labelledby="stakePopupTitle" onClick={(e) => e.stopPropagation()}>
         <button className="stake-popup-close" onClick={close} aria-label="Close">×</button>
         <div className="stake-popup-heading"><span className="eyebrow">YOUR STAKE</span><h2 id="stakePopupTitle">Set your amount</h2><p>{selection?.type} · {selection?.value}</p></div>
-        <div className="wg-extra-stake"><span>Quick amount</span>{[1, 10, 100, 1000].map((v) => <button key={v} className={amount === v ? "active" : ""} onClick={() => setAmount(v)}>{v.toLocaleString("en-IN")}</button>)}</div>
+        <div className="wg-extra-stake"><span>Quick amount</span>{[1, 10, 100, 1000].map((v) => <button key={v} className={amount === v ? "active" : ""} onClick={() => { setPendingBetKey(null); setAmount(v); }}>{v.toLocaleString("en-IN")}</button>)}</div>
         <label className="stake-custom-label" htmlFor="customStakeAmount">Or enter amount (BC)</label>
-        <input id="customStakeAmount" className="stake-custom-input" type="number" min="1" max="10000" value={amount} onChange={(e) => setAmount(Math.max(1, Math.min(10000, Number(e.target.value) || 1)))}/>
-        <div className="wg-stakes"><span>Multiplier</span>{[1, 5, 10, 20, 50, 100].map((v) => <button key={v} className={`multiplier ${multiplier === v ? "active" : ""}`} onClick={() => setMultiplier(v)}>×{v}</button>)}</div>
-        <div className="wg-quantity"><span>Quantity</span><div className="quantity-stepper"><button onClick={() => setQuantity(Math.max(1, quantity - 1))}>−</button><strong>{quantity}</strong><button onClick={() => setQuantity(Math.min(999, quantity + 1))}>＋</button></div><b>Total stake <strong>{total.toLocaleString("en-IN")}</strong> BC</b></div>
+        <input id="customStakeAmount" className="stake-custom-input" type="number" min="1" max="10000" value={amount} onChange={(e) => { setPendingBetKey(null); setAmount(Math.max(1, Math.min(10000, Number(e.target.value) || 1))); }}/>
+        <div className="wg-stakes"><span>Multiplier</span>{[1, 5, 10, 20, 50, 100].map((v) => <button key={v} className={`multiplier ${multiplier === v ? "active" : ""}`} onClick={() => { setPendingBetKey(null); setMultiplier(v); }}>×{v}</button>)}</div>
+        <div className="wg-quantity"><span>Quantity</span><div className="quantity-stepper"><button onClick={() => { setPendingBetKey(null); setQuantity(Math.max(1, quantity - 1)); }}>−</button><strong>{quantity}</strong><button onClick={() => { setPendingBetKey(null); setQuantity(Math.min(999, quantity + 1)); }}>＋</button></div><b>Total stake <strong>{total.toLocaleString("en-IN")}</strong> BC</b></div>
         <label className="wg-agree"><input type="checkbox" checked={agree} onChange={(e) => setAgree(e.target.checked)}/><span>I agree to the Game Rules</span></label>
-        <div className="stake-popup-actions"><button onClick={close}>Cancel</button><button id="confirmButton" disabled>Preview only</button></div>
-        <p className="preview-disclaimer">Bet submission is disabled until server-side game integration is verified. No BC is deducted.</p>
+        <div className="stake-popup-actions"><button onClick={close}>Cancel</button><button id="confirmButton" onClick={() => void placeBet()} disabled={betSubmitting || !currentRound || currentRound.status !== "BETTING_OPEN"}>{betSubmitting ? "Submitting…" : "Confirm bet"}</button></div>
+        <p className="preview-disclaimer">{betMessage || (authenticated ? "Your stake is deducted only after the server accepts the bet." : "Sign in to place a bet. No BC is deducted before acceptance.")}</p>
       </section>
     </div>}
   </div>;
