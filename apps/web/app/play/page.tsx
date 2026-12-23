@@ -69,6 +69,7 @@ export default function PlayPage() {
   const [feed, setFeed] = useState<Feed | null>(null);
   const [feedError, setFeedError] = useState(false);
   const [clockNow, setClockNow] = useState(Date.now());
+  const [serverClockOffset, setServerClockOffset] = useState(0);
   const [expandedProof, setExpandedProof] = useState<string | null>(null);
   const [playerBalance, setPlayerBalance] = useState<number | null>(null);
   const [authenticated, setAuthenticated] = useState(false);
@@ -81,12 +82,13 @@ export default function PlayPage() {
   const modeFeed = feed?.modes.find((m) => m.mode_code === currentMode.code);
   const currentRound = modeFeed?.currentRound ?? null;
   const recentResults = modeFeed?.recentResults ?? [];
-  const deadline = currentRound
-    ? currentRound.status === "BETTING_OPEN" && currentRound.betting_closes_at
-      ? currentRound.betting_closes_at
-      : currentRound.draw_at
-    : null;
-  const remaining = deadline ? new Date(deadline).getTime() - (clockNow + (feed ? Date.now() - clockNow : 0)) : 0;
+  // One shared round countdown always runs to draw_at. Betting closes independently
+  // at betting_closes_at, exactly five seconds before the draw.
+  const roundDeadline = currentRound?.draw_at ?? null;
+  const serverNow = clockNow + serverClockOffset;
+  const remaining = roundDeadline ? new Date(roundDeadline).getTime() - serverNow : 0;
+  const bettingCloseAt = currentRound?.betting_closes_at ? new Date(currentRound.betting_closes_at).getTime() : 0;
+  const bettingOpen = Boolean(currentRound && currentRound.status === "BETTING_OPEN" && serverNow < bettingCloseAt);
 
   useEffect(() => {
     document.body.classList.add("wg-game-page");
@@ -102,6 +104,7 @@ export default function PlayPage() {
         const data = (await response.json()) as Feed;
         if (active) {
           setFeed(data);
+          if (data.serverTime) setServerClockOffset(new Date(data.serverTime).getTime() - Date.now());
           setFeedError(false);
         }
       } catch {
@@ -147,7 +150,7 @@ export default function PlayPage() {
   };
   const placeBet = async () => {
     if (!authenticated) { setBetMessage("Please sign in before placing a bet."); return; }
-    if (!currentRound?.id || currentRound.status !== "BETTING_OPEN" || !selection) {
+    if (!currentRound?.id || !bettingOpen || !selection) {
       setBetMessage("There is no open betting round for this mode. Please wait for the next round."); return;
     }
     if (!agree) { setBetMessage("Please agree to the Game Rules before continuing."); return; }
@@ -197,17 +200,17 @@ export default function PlayPage() {
 
       <section className="wg-round">
         <div className="round-copy"><span className="eyebrow">CURRENT ROUND</span><div className="round-name">WinGo <strong>{currentMode.label}</strong></div><div className="round-period"><span>PERIOD</span><b>{currentRound?.period_id ?? statusText}</b></div><span className="timer-note" aria-live="polite">{statusText}</span><button className="wg-how" type="button" onClick={() => window.location.href = "/help"}>How to play <span>↗</span></button></div>
-        <div className="round-clock"><span className="eyebrow">TIME LEFT</span><div className="timer-digits"><span>{formatCountdown(remaining).slice(0, 2)[0]}</span><span>{formatCountdown(remaining).slice(0, 2)[1]}</span><i>:</i><span>{formatCountdown(remaining).slice(3, 4)[0]}</span><span>{formatCountdown(remaining).slice(4, 5)[0]}</span></div><span className="timer-note">{currentRound ? (currentRound.status === "BETTING_OPEN" ? "Betting closes in" : "Round draw countdown") : "Waiting for server round"}</span></div>
+        <div className="round-clock"><span className="eyebrow">TIME LEFT</span><div className="timer-digits"><span>{formatCountdown(remaining).slice(0, 2)[0]}</span><span>{formatCountdown(remaining).slice(0, 2)[1]}</span><i>:</i><span>{formatCountdown(remaining).slice(3, 4)[0]}</span><span>{formatCountdown(remaining).slice(4, 5)[0]}</span></div><span className="timer-note">{currentRound ? (bettingOpen ? "Betting open" : "Betting closed · result pending") : "Waiting for server round"}</span></div>
         <div className="round-recent"><span className="eyebrow">RECENT RESULTS</span><div id="recentResults">{recentResults.length ? recentResults.slice(0, 10).map((r) => <span key={r.period_id} className={`number-ball ${r.result_color.toLowerCase()}`} title={`${r.period_id} · ${r.result_size}`}>{r.result_number}</span>) : <span className="recent-placeholder">{feedError ? "Unable to load results." : "Published results will appear here."}</span>}</div></div>
       </section>
 
-      <section className="wg-bets">
+      <section className={`wg-bets ${bettingOpen ? "" : "betting-closed"}`}>
         <div className="bet-section-heading"><div><span className="eyebrow">MAKE A SELECTION</span><h2>Pick your outcome</h2></div><span className="selection-hint">Select one option</span></div>
-        <div className="wg-colours">{(["Green", "Violet", "Red"] as const).map((c) => <button key={c} className={`colour-bet ${c.toLowerCase()} ${selection?.value === c ? "selected" : ""}`} onClick={() => choose("colour", c)}><i/>{c}</button>)}</div>
+        <div className="wg-colours">{(["Green", "Violet", "Red"] as const).map((c) => <button key={c} className={`colour-bet ${c.toLowerCase()} ${selection?.value === c ? "selected" : ""}`} disabled={!bettingOpen} onClick={() => choose("colour", c)}><i/>{c}</button>)}</div>
         <div className="number-heading"><span>NUMBER</span><small>Choose 0–9</small></div>
-        <div className="number-grid wg-number-grid">{Array.from({ length: 10 }, (_, n) => <button key={n} className={`number-ball ${selection?.value === String(n) ? "selected" : ""}`} data-selection={n} onClick={() => choose("number", String(n))}>{n}</button>)}</div>
+        <div className="number-grid wg-number-grid">{Array.from({ length: 10 }, (_, n) => <button key={n} className={`number-ball ${selection?.value === String(n) ? "selected" : ""}`} data-selection={n} disabled={!bettingOpen} onClick={() => choose("number", String(n))}>{n}</button>)}</div>
         <div className="number-heading size-heading"><span>SIZE</span><small>Big or small</small></div>
-        <div className="big-small-grid wg-big-small"><button className={`size-bet big-bet ${selection?.value === "Big" ? "selected" : ""}`} onClick={() => choose("size", "Big")}><span>Big</span><small>5–9</small></button><button className={`size-bet small-bet ${selection?.value === "Small" ? "selected" : ""}`} onClick={() => choose("size", "Small")}><span>Small</span><small>0–4</small></button></div>
+        <div className="big-small-grid wg-big-small"><button className={`size-bet big-bet ${selection?.value === "Big" ? "selected" : ""}`} disabled={!bettingOpen} onClick={() => choose("size", "Big")}><span>Big</span><small>5–9</small></button><button className={`size-bet small-bet ${selection?.value === "Small" ? "selected" : ""}`} disabled={!bettingOpen} onClick={() => choose("size", "Small")}><span>Small</span><small>0–4</small></button></div>
       </section>
 
       <section className="wg-history" id="history">
@@ -231,7 +234,7 @@ export default function PlayPage() {
         <div className="wg-stakes"><span>Multiplier</span>{[1, 5, 10, 20, 50, 100].map((v) => <button key={v} className={`multiplier ${multiplier === v ? "active" : ""}`} onClick={() => { setPendingBetKey(null); setMultiplier(v); }}>×{v}</button>)}</div>
         <div className="wg-quantity"><span>Quantity</span><div className="quantity-stepper"><button onClick={() => { setPendingBetKey(null); setQuantity(Math.max(1, quantity - 1)); }}>−</button><strong>{quantity}</strong><button onClick={() => { setPendingBetKey(null); setQuantity(Math.min(999, quantity + 1)); }}>＋</button></div><b>Total stake <strong>{total.toLocaleString("en-IN")}</strong> BC</b></div>
         <label className="wg-agree"><input type="checkbox" checked={agree} onChange={(e) => setAgree(e.target.checked)}/><span>I agree to the Game Rules</span></label>
-        <div className="stake-popup-actions"><button onClick={close}>Cancel</button><button id="confirmButton" onClick={() => void placeBet()} disabled={betSubmitting || !currentRound || currentRound.status !== "BETTING_OPEN"}>{betSubmitting ? "Submitting…" : "Confirm bet"}</button></div>
+        <div className="stake-popup-actions"><button onClick={close}>Cancel</button><button id="confirmButton" onClick={() => void placeBet()} disabled={betSubmitting || !bettingOpen}>{betSubmitting ? "Submitting…" : "Confirm bet"}</button></div>
         <p className="preview-disclaimer">{betMessage || (authenticated ? "Your stake is deducted only after the server accepts the bet." : "Sign in to place a bet. No BC is deducted before acceptance.")}</p>
       </section>
     </div>}
