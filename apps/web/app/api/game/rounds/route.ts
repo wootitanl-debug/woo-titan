@@ -36,6 +36,7 @@ export async function GET(request: NextRequest) {
       pool.query(
         `SELECT DISTINCT ON (gm.mode_code)
                 gm.mode_code,
+                r.id,
                 r.period_id,
                 r.status,
                 r.scheduled_at,
