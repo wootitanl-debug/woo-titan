@@ -123,8 +123,8 @@ async function commitSeeds(pool: Pool, key: Buffer): Promise<number> {
           AND r.betting_closes_at > now()
           AND NOT EXISTS (SELECT 1 FROM game.game_round_seeds s WHERE s.round_id = r.id)
         ORDER BY r.betting_closes_at, r.id
-        FOR UPDATE OF r SKIP LOCKED
-        LIMIT 50`
+        LIMIT 50
+        FOR UPDATE OF r SKIP LOCKED`
     );
     if (!rounds.rows.length) return 0;
 
@@ -208,8 +208,8 @@ async function generateDueResults(pool: Pool, key: Buffer): Promise<number> {
           AND r.draw_at <= now()
           AND NOT EXISTS (SELECT 1 FROM game.game_round_results gr WHERE gr.round_id = r.id)
         ORDER BY r.draw_at, r.id
-        FOR UPDATE OF r SKIP LOCKED
-        LIMIT 25`
+        LIMIT 25
+        FOR UPDATE OF r SKIP LOCKED`
     );
     let generated = 0;
     for (const round of due.rows) {
