@@ -1,37 +1,124 @@
- "use client";
+"use client";
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 
 const modes = [
-  { id: "30", orbit: "30", name: "WinGo", detail: "30 seconds", label: "30sec" },
-  { id: "60", orbit: "01", name: "WinGo 1", detail: "1 minute", label: "1min" },
-  { id: "180", orbit: "03", name: "WinGo 3", detail: "3 minutes", label: "3min" },
-  { id: "300", orbit: "05", name: "WinGo 5", detail: "5 minutes", label: "5min" },
+  { id: "30", code: "30S", orbit: "30", name: "WinGo", detail: "30 seconds", label: "30sec" },
+  { id: "60", code: "1M", orbit: "01", name: "WinGo 1", detail: "1 minute", label: "1min" },
+  { id: "180", code: "3M", orbit: "03", name: "WinGo 3", detail: "3 minutes", label: "3min" },
+  { id: "300", code: "5M", orbit: "05", name: "WinGo 5", detail: "5 minutes", label: "5min" },
 ];
+
+type Round = {
+  period_id: string;
+  status: string;
+  scheduled_at: string;
+  betting_opens_at: string | null;
+  betting_closes_at: string | null;
+  draw_at: string;
+  commitment_algorithm: string | null;
+  commitment_hash: string | null;
+  committed_at: string | null;
+};
+
+type Result = {
+  period_id: string;
+  published_at: string;
+  result_number: number;
+  result_color: string;
+  result_size: string;
+  derivation_version: string | null;
+  result_payload: unknown;
+  commitment_algorithm: string | null;
+  commitment_hash: string | null;
+  revealed_seed: string | null;
+  committed_at: string | null;
+  revealed_at: string | null;
+  verification_status: string | null;
+  commitment_valid: boolean | null;
+  derivation_valid: boolean | null;
+  verified_at: string | null;
+};
+
+type FeedMode = { mode_code: string; currentRound: Round | null; recentResults: Result[] };
+type Feed = { modes: FeedMode[]; serverTime: string };
+
+function formatCountdown(ms: number) {
+  const total = Math.max(0, Math.ceil(ms / 1000));
+  return `${String(Math.floor(total / 60)).padStart(2, "0")}:${String(total % 60).padStart(2, "0")}`;
+}
+
+function fairnessLabel(result: Result) {
+  if (!result.verification_status) return "Verification pending";
+  if (result.verification_status.toUpperCase() === "PASSED" && result.commitment_valid === true && result.derivation_valid === true) return "Verified";
+  return result.verification_status.replaceAll("_", " ");
+}
 
 export default function PlayPage() {
   const [mode, setMode] = useState("30");
-  const [selection, setSelection] = useState<{type:string; value:string} | null>(null);
+  const [selection, setSelection] = useState<{ type: string; value: string } | null>(null);
   const [popup, setPopup] = useState(false);
   const [amount, setAmount] = useState(1);
   const [multiplier, setMultiplier] = useState(1);
   const [quantity, setQuantity] = useState(1);
   const [agree, setAgree] = useState(true);
   const [tab, setTab] = useState("history");
-  const [seconds, setSeconds] = useState(0);
-  const total = useMemo(() => amount * multiplier * quantity, [amount,multiplier,quantity]);
-  const currentMode = modes.find(m => m.id === mode)!;
+  const [feed, setFeed] = useState<Feed | null>(null);
+  const [feedError, setFeedError] = useState(false);
+  const [clockNow, setClockNow] = useState(Date.now());
+  const [expandedProof, setExpandedProof] = useState<string | null>(null);
+  const total = useMemo(() => amount * multiplier * quantity, [amount, multiplier, quantity]);
+  const currentMode = modes.find((m) => m.id === mode)!;
+  const modeFeed = feed?.modes.find((m) => m.mode_code === currentMode.code);
+  const currentRound = modeFeed?.currentRound ?? null;
+  const recentResults = modeFeed?.recentResults ?? [];
+  const deadline = currentRound
+    ? currentRound.status === "BETTING_OPEN" && currentRound.betting_closes_at
+      ? currentRound.betting_closes_at
+      : currentRound.draw_at
+    : null;
+  const remaining = deadline ? new Date(deadline).getTime() - (clockNow + (feed ? Date.now() - clockNow : 0)) : 0;
 
   useEffect(() => {
     document.body.classList.add("wg-game-page");
     return () => document.body.classList.remove("wg-game-page");
   }, []);
 
-  const choose = (type:string, value:string) => {
-    setSelection({type,value}); setAmount(1); setMultiplier(1); setQuantity(1); setPopup(true);
+  useEffect(() => {
+    let active = true;
+    const load = async () => {
+      try {
+        const response = await fetch("/api/game/rounds?mode=ALL", { cache: "no-store" });
+        if (!response.ok) throw new Error("feed unavailable");
+        const data = (await response.json()) as Feed;
+        if (active) {
+          setFeed(data);
+          setFeedError(false);
+        }
+      } catch {
+        if (active) setFeedError(true);
+      }
+    };
+    void load();
+    const poll = window.setInterval(() => void load(), 3000);
+    const clock = window.setInterval(() => setClockNow(Date.now()), 250);
+    return () => {
+      active = false;
+      window.clearInterval(poll);
+      window.clearInterval(clock);
+    };
+  }, []);
+
+  const choose = (type: string, value: string) => {
+    setSelection({ type, value });
+    setAmount(1);
+    setMultiplier(1);
+    setQuantity(1);
+    setPopup(true);
   };
   const close = () => setPopup(false);
+  const statusText = currentRound ? currentRound.status.replaceAll("_", " ") : feedError ? "Feed unavailable" : "Waiting for round";
 
   return <div className="wt-reference-play">
     <header className="wg-header">
@@ -51,43 +138,43 @@ export default function PlayPage() {
 
       <section className="wg-mode-section">
         <div className="section-heading"><div><span className="eyebrow">LIVE PLAY</span><h1>Choose your round</h1></div><span className="live-indicator"><i/> LIVE</span></div>
-        <div className="wg-modes">{modes.map(m=><button key={m.id} className={`mode ${mode===m.id?"active":""}`} onClick={()=>setMode(m.id)} type="button"><span className="mode-orbit">{m.orbit}</span><span className="mode-name">{m.name}</span><small>{m.detail}</small></button>)}</div>
+        <div className="wg-modes">{modes.map((m) => <button key={m.id} className={`mode ${mode === m.id ? "active" : ""}`} onClick={() => setMode(m.id)} type="button"><span className="mode-orbit">{m.orbit}</span><span className="mode-name">{m.name}</span><small>{m.detail}</small></button>)}</div>
       </section>
 
       <section className="wg-round">
-        <div className="round-copy"><span className="eyebrow">CURRENT ROUND</span><div className="round-name">WinGo <strong>{currentMode.label}</strong></div><div className="round-period"><span>PERIOD</span><b>Awaiting server round</b></div><button className="wg-how" type="button" onClick={()=>alert("Game rules and betting will be enabled when the server game integration is complete.")}>How to play <span>↗</span></button></div>
-        <div className="round-clock"><span className="eyebrow">TIME LEFT</span><div className="timer-digits"><span>0</span><span>0</span><i>:</i><span>0</span><span>0</span></div><span className="timer-note">Waiting for server round</span></div>
-        <div className="round-recent"><span className="eyebrow">RECENT RESULTS</span><div id="recentResults"><span className="recent-placeholder">Results appear here after each round.</span></div></div>
+        <div className="round-copy"><span className="eyebrow">CURRENT ROUND</span><div className="round-name">WinGo <strong>{currentMode.label}</strong></div><div className="round-period"><span>PERIOD</span><b>{currentRound?.period_id ?? statusText}</b></div><span className="timer-note" aria-live="polite">{statusText}</span><button className="wg-how" type="button" onClick={() => window.location.href = "/help"}>How to play <span>↗</span></button></div>
+        <div className="round-clock"><span className="eyebrow">TIME LEFT</span><div className="timer-digits"><span>{formatCountdown(remaining).slice(0, 2)[0]}</span><span>{formatCountdown(remaining).slice(0, 2)[1]}</span><i>:</i><span>{formatCountdown(remaining).slice(3, 4)[0]}</span><span>{formatCountdown(remaining).slice(4, 5)[0]}</span></div><span className="timer-note">{currentRound ? (currentRound.status === "BETTING_OPEN" ? "Betting closes in" : "Round draw countdown") : "Waiting for server round"}</span></div>
+        <div className="round-recent"><span className="eyebrow">RECENT RESULTS</span><div id="recentResults">{recentResults.length ? recentResults.slice(0, 10).map((r) => <span key={r.period_id} className={`number-ball ${r.result_color.toLowerCase()}`} title={`${r.period_id} · ${r.result_size}`}>{r.result_number}</span>) : <span className="recent-placeholder">{feedError ? "Unable to load results." : "Published results will appear here."}</span>}</div></div>
       </section>
 
       <section className="wg-bets">
         <div className="bet-section-heading"><div><span className="eyebrow">MAKE A SELECTION</span><h2>Pick your outcome</h2></div><span className="selection-hint">Select one option</span></div>
-        <div className="wg-colours">
-          {(["Green","Violet","Red"] as const).map(c=><button key={c} className={`colour-bet ${c.toLowerCase()} ${selection?.value===c?"selected":""}`} onClick={()=>choose("colour",c)}><i/>{c}</button>)}
-        </div>
+        <div className="wg-colours">{(["Green", "Violet", "Red"] as const).map((c) => <button key={c} className={`colour-bet ${c.toLowerCase()} ${selection?.value === c ? "selected" : ""}`} onClick={() => choose("colour", c)}><i/>{c}</button>)}</div>
         <div className="number-heading"><span>NUMBER</span><small>Choose 0–9</small></div>
-        <div className="number-grid wg-number-grid">{Array.from({length:10},(_,n)=><button key={n} className={`number-ball ${selection?.value===String(n)?"selected":""}`} data-selection={n} onClick={()=>choose("number",String(n))}>{n}</button>)}</div>
+        <div className="number-grid wg-number-grid">{Array.from({ length: 10 }, (_, n) => <button key={n} className={`number-ball ${selection?.value === String(n) ? "selected" : ""}`} data-selection={n} onClick={() => choose("number", String(n))}>{n}</button>)}</div>
         <div className="number-heading size-heading"><span>SIZE</span><small>Big or small</small></div>
-        <div className="big-small-grid wg-big-small"><button className={`size-bet big-bet ${selection?.value==="Big"?"selected":""}`} onClick={()=>choose("size","Big")}><span>Big</span><small>5–9</small></button><button className={`size-bet small-bet ${selection?.value==="Small"?"selected":""}`} onClick={()=>choose("size","Small")}><span>Small</span><small>0–4</small></button></div>
+        <div className="big-small-grid wg-big-small"><button className={`size-bet big-bet ${selection?.value === "Big" ? "selected" : ""}`} onClick={() => choose("size", "Big")}><span>Big</span><small>5–9</small></button><button className={`size-bet small-bet ${selection?.value === "Small" ? "selected" : ""}`} onClick={() => choose("size", "Small")}><span>Small</span><small>0–4</small></button></div>
       </section>
 
       <section className="wg-history" id="history">
-        <div className="history-title"><div><span className="eyebrow">ROUND ACTIVITY</span><h2>Results &amp; history</h2></div><span className="history-live">Awaiting server data</span></div>
-        <div className="tabs">{[["history","Game history"],["chart","Trend chart"],["myhistory","My bets"]].map(([id,label])=><button key={id} className={`tab ${tab===id?"active":""}`} onClick={()=>setTab(id)}>{label}</button>)}</div>
-        <div className="empty-state">{tab==="history"?"Game results will appear here when the game service is connected.":tab==="chart"?"Trend chart will appear here when verified result data is available.":"Your personal bets will appear here after authentication and game integration."}</div>
+        <div className="history-title"><div><span className="eyebrow">ROUND ACTIVITY</span><h2>Results &amp; history</h2></div><span className="history-live">{feedError ? "Connection issue" : feed ? "Live feed connected" : "Connecting…"}</span></div>
+        <div className="tabs">{[["history", "Game history"], ["chart", "Trend chart"], ["myhistory", "My bets"]].map(([id, label]) => <button key={id} className={`tab ${tab === id ? "active" : ""}`} onClick={() => setTab(id)}>{label}</button>)}</div>
+        {tab === "history" ? <div className="empty-state" style={{ overflowX: "auto" }}>
+          {recentResults.length ? <table style={{ width: "100%", borderCollapse: "collapse", textAlign: "left" }}><thead><tr><th>Period</th><th>Result</th><th>Size</th><th>Fairness</th><th>Proof</th></tr></thead><tbody>{recentResults.map((r) => <tr key={r.period_id}><td>{r.period_id}</td><td><strong>{r.result_number}</strong> · {r.result_color}</td><td>{r.result_size}</td><td>{fairnessLabel(r)}</td><td><button type="button" onClick={() => setExpandedProof(expandedProof === r.period_id ? null : r.period_id)}>{expandedProof === r.period_id ? "Hide" : "View"}</button>{expandedProof === r.period_id && <div style={{ textAlign: "left", overflowWrap: "anywhere", padding: "8px 0" }}><p>Commitment: {r.commitment_hash || "Not available"}</p><p>Revealed seed: {r.revealed_seed || "Not available"}</p><p>Algorithm: {r.commitment_algorithm || "Not available"}</p><p>Verification: {fairnessLabel(r)}</p><p>Commitment valid: {String(r.commitment_valid)}</p><p>Derivation valid: {String(r.derivation_valid)}</p></div>}</td></tr>)}</tbody></table> : feedError ? "Game feed is temporarily unavailable. Retrying automatically." : "No settled and published results are available yet."}
+        </div> : tab === "chart" ? <div className="empty-state">{recentResults.length ? `Latest published results: ${recentResults.slice(0, 10).map((r) => r.result_number).join(" · ")}` : "Trend data will appear after results are published."}</div> : <div className="empty-state">Your personal bets will appear here after authenticated betting is implemented.</div>}
       </section>
     </main>
 
     {popup && <div className="stake-popup-backdrop" onClick={close}>
-      <section className="stake-popup" role="dialog" aria-modal="true" aria-labelledby="stakePopupTitle" onClick={e=>e.stopPropagation()}>
+      <section className="stake-popup" role="dialog" aria-modal="true" aria-labelledby="stakePopupTitle" onClick={(e) => e.stopPropagation()}>
         <button className="stake-popup-close" onClick={close} aria-label="Close">×</button>
         <div className="stake-popup-heading"><span className="eyebrow">YOUR STAKE</span><h2 id="stakePopupTitle">Set your amount</h2><p>{selection?.type} · {selection?.value}</p></div>
-        <div className="wg-extra-stake"><span>Quick amount</span>{[1,10,100,1000].map(v=><button key={v} className={amount===v?"active":""} onClick={()=>setAmount(v)}>{v.toLocaleString("en-IN")}</button>)}</div>
+        <div className="wg-extra-stake"><span>Quick amount</span>{[1, 10, 100, 1000].map((v) => <button key={v} className={amount === v ? "active" : ""} onClick={() => setAmount(v)}>{v.toLocaleString("en-IN")}</button>)}</div>
         <label className="stake-custom-label" htmlFor="customStakeAmount">Or enter amount (BC)</label>
-        <input id="customStakeAmount" className="stake-custom-input" type="number" min="1" max="10000" value={amount} onChange={e=>setAmount(Math.max(1,Math.min(10000,Number(e.target.value)||1)))}/>
-        <div className="wg-stakes"><span>Multiplier</span>{[1,5,10,20,50,100].map(v=><button key={v} className={`multiplier ${multiplier===v?"active":""}`} onClick={()=>setMultiplier(v)}>×{v}</button>)}</div>
-        <div className="wg-quantity"><span>Quantity</span><div className="quantity-stepper"><button onClick={()=>setQuantity(Math.max(1,quantity-1))}>−</button><strong>{quantity}</strong><button onClick={()=>setQuantity(Math.min(999,quantity+1))}>＋</button></div><b>Total stake <strong>{total.toLocaleString("en-IN")}</strong> BC</b></div>
-        <label className="wg-agree"><input type="checkbox" checked={agree} onChange={e=>setAgree(e.target.checked)}/><span>I agree to the Game Rules</span></label>
+        <input id="customStakeAmount" className="stake-custom-input" type="number" min="1" max="10000" value={amount} onChange={(e) => setAmount(Math.max(1, Math.min(10000, Number(e.target.value) || 1)))}/>
+        <div className="wg-stakes"><span>Multiplier</span>{[1, 5, 10, 20, 50, 100].map((v) => <button key={v} className={`multiplier ${multiplier === v ? "active" : ""}`} onClick={() => setMultiplier(v)}>×{v}</button>)}</div>
+        <div className="wg-quantity"><span>Quantity</span><div className="quantity-stepper"><button onClick={() => setQuantity(Math.max(1, quantity - 1))}>−</button><strong>{quantity}</strong><button onClick={() => setQuantity(Math.min(999, quantity + 1))}>＋</button></div><b>Total stake <strong>{total.toLocaleString("en-IN")}</strong> BC</b></div>
+        <label className="wg-agree"><input type="checkbox" checked={agree} onChange={(e) => setAgree(e.target.checked)}/><span>I agree to the Game Rules</span></label>
         <div className="stake-popup-actions"><button onClick={close}>Cancel</button><button id="confirmButton" disabled>Preview only</button></div>
         <p className="preview-disclaimer">Bet submission is disabled until server-side game integration is verified. No BC is deducted.</p>
       </section>
