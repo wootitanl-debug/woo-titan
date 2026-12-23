@@ -1,10 +1,24 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getPool } from "../../../../lib/auth";
+import { runWingoCycle } from "../../../../lib/wingo-engine";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const ALLOWED_MODES = ["30S", "1M", "3M", "5M"] as const;
+let lastEngineRunAt = 0;
+let engineRunInFlight: Promise<unknown> | null = null;
+
+async function tickEngine(pool: ReturnType<typeof getPool>) {
+  const now = Date.now();
+  if (engineRunInFlight) return engineRunInFlight;
+  if (now - lastEngineRunAt < 900) return;
+  lastEngineRunAt = now;
+  engineRunInFlight = runWingoCycle(pool).finally(() => {
+    engineRunInFlight = null;
+  });
+  return engineRunInFlight;
+}
 
 /**
  * Public, read-only game feed.
@@ -25,6 +39,8 @@ export async function GET(request: NextRequest) {
 
   try {
     const pool = getPool();
+    // Player polling keeps rounds moving without a separately billed worker.
+    await tickEngine(pool);
     const [modesResult, currentResult, historyResult] = await Promise.all([
       pool.query(
         `SELECT mode_code, display_name, duration_seconds, betting_window_seconds, is_enabled
