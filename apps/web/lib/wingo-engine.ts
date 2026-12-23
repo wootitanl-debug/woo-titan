@@ -112,6 +112,153 @@ async function getActiveProbability(client: PoolClient): Promise<{ id: string; w
   return { id: String(result.rows[0].id), weights: getWeights(result.rows[0]) };
 }
 
+type SchedulerMode = {
+  id: number;
+  mode_code: string;
+  duration_seconds: number;
+  is_enabled: boolean;
+  betting_window_seconds: number;
+  draw_wait_seconds: number;
+  schedule_enabled: boolean;
+  days_of_week: number[];
+  start_time: string;
+  end_time: string;
+  timezone: string;
+};
+
+const SCHEDULER_LOOKAHEAD_PERIODS = 3;
+const SCHEDULER_ADVISORY_LOCK_ID = 78123001;
+
+function schedulerPeriodId(startMs: number): string {
+  const date = new Date(startMs);
+  const two = (value: number) => String(value).padStart(2, "0");
+  return `${date.getUTCFullYear()}${two(date.getUTCMonth() + 1)}${two(date.getUTCHours())}${two(date.getUTCMinutes())}${two(date.getUTCSeconds())}`;
+}
+
+function isWithinOperatingSchedule(mode: SchedulerMode, startMs: number): boolean {
+  if (!mode.schedule_enabled) return true;
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: mode.timezone,
+    weekday: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23"
+  }).formatToParts(new Date(startMs));
+  const part = (type: Intl.DateTimeFormatPartTypes) => parts.find(item => item.type === type)?.value ?? "";
+  const weekdays: Record<string, number> = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 };
+  const localTime = `${part("hour")}:${part("minute")}`;
+  const allDays = mode.days_of_week.length === 7 &&
+    [0, 1, 2, 3, 4, 5, 6].every(day => mode.days_of_week.includes(day));
+  const endTime = mode.start_time.slice(0, 5) === "00:00" &&
+    mode.end_time.slice(0, 5) === "23:59" && allDays
+      ? "24:00"
+      : mode.end_time.slice(0, 5);
+  return mode.days_of_week.includes(weekdays[part("weekday")]) &&
+    localTime >= mode.start_time.slice(0, 5) && localTime < endTime;
+}
+
+async function createScheduledRounds(pool: Pool): Promise<number> {
+  return inTransaction(pool, async client => {
+    const lock = await client.query(
+      "SELECT pg_try_advisory_xact_lock($1::bigint) AS locked",
+      [SCHEDULER_ADVISORY_LOCK_ID]
+    );
+    if (!lock.rows[0]?.locked) return 0;
+
+    const settings = await client.query(
+      `SELECT setting_value FROM game.game_settings WHERE setting_key = 'rounds_enabled' LIMIT 1`
+    );
+    const roundsEnabled = settings.rows.length === 0 ||
+      settings.rows[0].setting_value === true || settings.rows[0].setting_value === "true";
+    if (!roundsEnabled) return 0;
+
+    const modesResult = await client.query(
+      `SELECT gm.id, gm.mode_code, gm.duration_seconds, gm.is_enabled,
+              COALESCE(gms.betting_window_seconds, gm.betting_window_seconds,
+                       GREATEST(gm.duration_seconds - 5, 1)) AS betting_window_seconds,
+              COALESCE(gms.draw_wait_seconds, 5) AS draw_wait_seconds,
+              COALESCE(s.is_enabled, true) AS schedule_enabled,
+              COALESCE(s.days_of_week, ARRAY[0,1,2,3,4,5,6]::smallint[]) AS days_of_week,
+              COALESCE(to_char(s.start_time, 'HH24:MI'), '00:00') AS start_time,
+              COALESCE(to_char(s.end_time, 'HH24:MI'), '23:59') AS end_time,
+              COALESCE(s.timezone, 'Asia/Kolkata') AS timezone
+         FROM game.game_modes gm
+         LEFT JOIN game.game_mode_settings gms ON gms.game_mode_id = gm.id
+         LEFT JOIN game.game_mode_schedules s ON s.game_mode_id = gm.id
+        WHERE gm.is_enabled = true
+        ORDER BY gm.duration_seconds, gm.id`
+    );
+
+    const now = Date.now();
+    let created = 0;
+    for (const row of modesResult.rows) {
+      const mode: SchedulerMode = {
+        id: Number(row.id),
+        mode_code: String(row.mode_code),
+        duration_seconds: Number(row.duration_seconds),
+        is_enabled: row.is_enabled === true,
+        betting_window_seconds: Number(row.betting_window_seconds),
+        draw_wait_seconds: Number(row.draw_wait_seconds),
+        schedule_enabled: row.schedule_enabled === true,
+        days_of_week: (row.days_of_week as number[]).map(Number),
+        start_time: String(row.start_time),
+        end_time: String(row.end_time),
+        timezone: String(row.timezone)
+      };
+      const durationMs = mode.duration_seconds * 1000;
+      const bettingWindow = mode.betting_window_seconds;
+      const drawWait = mode.draw_wait_seconds;
+      if (!Number.isInteger(mode.duration_seconds) || durationMs <= 0 ||
+          !Number.isInteger(bettingWindow) || bettingWindow <= 0 ||
+          !Number.isInteger(drawWait) || drawWait <= 0 ||
+          bettingWindow + drawWait > mode.duration_seconds) {
+        console.error(`[wingo-scheduler] skipped ${mode.mode_code}: invalid round timing`);
+        continue;
+      }
+
+      // Schedule only future periods so each round's seed can be committed
+      // before its betting window opens.
+      const firstStart = (Math.floor(now / durationMs) + 1) * durationMs;
+      for (let index = 0; index < SCHEDULER_LOOKAHEAD_PERIODS; index += 1) {
+        const startMs = firstStart + index * durationMs;
+        if (!isWithinOperatingSchedule(mode, startMs)) continue;
+        const opensAt = new Date(startMs);
+        const closesAt = new Date(startMs + bettingWindow * 1000);
+        const drawAt = new Date(startMs + (bettingWindow + drawWait) * 1000);
+        const period = schedulerPeriodId(startMs);
+        const inserted = await client.query(
+          `INSERT INTO game.game_rounds
+             (game_mode_id, period_id, status, scheduled_at, betting_opens_at, betting_closes_at, draw_at)
+           VALUES ($1, $2, 'SCHEDULED', $3, $3, $4, $5)
+           ON CONFLICT (game_mode_id, period_id) DO NOTHING
+           RETURNING id`,
+          [mode.id, period, opensAt, closesAt, drawAt]
+        );
+        if (!inserted.rowCount) continue;
+        await client.query(
+          `INSERT INTO game.game_round_events
+             (round_id, event_type, old_status, new_status, actor_type, reason, event_data)
+           VALUES ($1, 'ROUND_SCHEDULED', NULL, 'SCHEDULED', 'SYSTEM',
+                   'Automatically created by in-app WinGo scheduler', $2::jsonb)`,
+          [inserted.rows[0].id, JSON.stringify({
+            mode_code: mode.mode_code,
+            period_id: period,
+            duration_seconds: mode.duration_seconds,
+            betting_window_seconds: bettingWindow,
+            draw_wait_seconds: drawWait,
+            timezone: mode.timezone,
+            scheduler_version: "wt-in-app-round-scheduler-v1"
+          })]
+        );
+        created += 1;
+        console.info(`[wingo-scheduler] created mode=${mode.mode_code} period=${period}`);
+      }
+    }
+    if (created) console.info(`[wingo-scheduler] cycle created=${created}`);
+    return created;
+  });
+}
+
 async function commitSeeds(pool: Pool, key: Buffer): Promise<number> {
   return inTransaction(pool, async client => {
     const rounds = await client.query(
@@ -628,6 +775,7 @@ async function refundSuspendedRounds(pool: Pool): Promise<number> {
  * Database row locks and SKIP LOCKED protect concurrent page/API requests.
  */
 export async function runWingoCycle(pool: Pool): Promise<{
+  created: number;
   committed: number;
   transitions: number;
   generated: number;
@@ -635,13 +783,14 @@ export async function runWingoCycle(pool: Pool): Promise<{
   refunded: number;
 }> {
   const key = encryptionKey();
+  const created = await createScheduledRounds(pool);
   const committed = await commitSeeds(pool, key);
   const transitions = await advanceRoundStatuses(pool);
   const generated = await generateDueResults(pool, key);
   const settled = await settleDueRounds(pool);
   const refunded = await refundSuspendedRounds(pool);
-  if (committed || transitions || generated || settled || refunded) {
-    console.info(`[wingo-engine] cycle committed=${committed} transitions=${transitions} generated=${generated} settled=${settled} refunded=${refunded}`);
+  if (created || committed || transitions || generated || settled || refunded) {
+    console.info(`[wingo-engine] cycle created=${created} committed=${committed} transitions=${transitions} generated=${generated} settled=${settled} refunded=${refunded}`);
   }
-  return { committed, transitions, generated, settled, refunded };
+  return { created, committed, transitions, generated, settled, refunded };
 }
