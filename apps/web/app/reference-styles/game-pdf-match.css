@@ -37,3 +37,7 @@
   .stake-popup .wg-extra-stake button,.stake-popup .wg-stakes button{min-height:44px}
   .stake-popup .quantity-stepper button{width:44px;height:44px;min-width:44px;min-height:44px}
 }
+
+/* Keep all selection controls visibly disabled during the final five seconds. */
+.wg-bets.betting-closed button:disabled{opacity:.38!important;filter:grayscale(.8)!important;cursor:not-allowed!important;box-shadow:none!important;transform:none!important}
+.wg-bets button:disabled{cursor:not-allowed}
