@@ -61,6 +61,7 @@ export default function PlayPage() {
   const [mode, setMode] = useState("30");
   const [selection, setSelection] = useState<{ type: string; value: string } | null>(null);
   const [popup, setPopup] = useState(false);
+  const [walletMenuOpen, setWalletMenuOpen] = useState(false);
   const [amount, setAmount] = useState(1);
   const [multiplier, setMultiplier] = useState(1);
   const [quantity, setQuantity] = useState(1);
@@ -181,31 +182,37 @@ export default function PlayPage() {
     <header className="wg-header">
       <Link href="/" className="wg-back" aria-label="Back home">‹</Link>
       <Link className="wg-wordmark" href="/" aria-label="Woo Titan home"><span className="brand-mark">W</span><span>WOO<span className="wordmark-amp">TITAN</span></span></Link>
-      <nav className="wg-header-actions"><Link href="/profile" aria-label="Wallet">♙</Link><Link href="/help" aria-label="Instructions">?</Link></nav>
+      <nav className="wg-header-actions">
+        <div className="wg-header-wallet">
+          <button className="header-balance-trigger" type="button" aria-label="Open wallet menu" aria-expanded={walletMenuOpen} onClick={() => setWalletMenuOpen((open) => !open)}>
+            <span>{playerBalance === null ? "—" : playerBalance.toLocaleString("en-IN")}</span><small>BC</small><i>⌄</i>
+          </button>
+          {walletMenuOpen && <div className="header-wallet-menu">
+            <div className="header-wallet-total"><span>AVAILABLE BALANCE</span><strong>{playerBalance === null ? "—" : playerBalance.toLocaleString("en-IN")} <small>BC</small></strong></div>
+            <button className="header-wallet-refresh" type="button" onClick={async () => { const r = await fetch("/api/auth/me", { cache: "no-store" }); if (r.ok) { const d = await r.json(); setAuthenticated(true); setPlayerBalance(Number(d.player?.balanceBC ?? 0)); } }}>↻ Refresh balance</button>
+            <Link href="/profile" onClick={() => setWalletMenuOpen(false)}>＋ Add funds</Link>
+            <Link href="/profile" onClick={() => setWalletMenuOpen(false)}>↗ Withdraw</Link>
+            <Link href="/profile" onClick={() => setWalletMenuOpen(false)}>♙ Wallet & transactions</Link>
+          </div>}
+        </div>
+        <Link href="/help" aria-label="Instructions">?</Link>
+      </nav>
     </header>
 
     <main className="wg-game">
-      <section className="wg-wallet" aria-label="Wallet balance">
-        <div className="wallet-topline"><span className="eyebrow">AVAILABLE BALANCE</span><button className="refresh-balance" type="button" aria-label="Refresh balance" onClick={async () => { const r = await fetch("/api/auth/me", { cache: "no-store" }); if (r.ok) { const d = await r.json(); setAuthenticated(true); setPlayerBalance(Number(d.player?.balanceBC ?? 0)); } }}>↻</button></div>
-        <div className="wg-balance"><strong>{playerBalance === null ? "—" : playerBalance.toLocaleString("en-IN")}</strong><span className="balance-unit">BC</span></div>
-        <div className="wg-wallet-actions"><Link href="/profile" className="wallet-deposit">Add funds <span>＋</span></Link><Link href="/profile" className="wallet-withdraw">Withdraw <span>↗</span></Link></div>
-      </section>
-
-      <div className="wg-announcement"><span className="announcement-mark">i</span><p>Check the latest game information before placing a selection.</p><Link href="/help">Game info <span>↗</span></Link></div>
-
       <section className="wg-mode-section">
-        <div className="section-heading"><div><span className="eyebrow">LIVE PLAY</span><h1>Choose your round</h1></div><span className="live-indicator"><i/> LIVE</span></div>
+        <div className="section-heading"><div><h1>Choose your round</h1></div><span className="live-indicator"><i/> LIVE</span></div>
         <div className="wg-modes">{modes.map((m) => <button key={m.id} className={`mode ${mode === m.id ? "active" : ""}`} onClick={() => setMode(m.id)} type="button"><span className="mode-orbit">{m.orbit}</span><span className="mode-name">{m.name}</span><small>{m.detail}</small></button>)}</div>
       </section>
 
       <section className="wg-round">
-        <div className="round-copy"><span className="eyebrow">CURRENT ROUND</span><div className="round-name">WinGo <strong>{currentMode.label}</strong></div><div className="round-period"><span>PERIOD</span><b>{currentRound?.period_id ?? statusText}</b></div><span className="timer-note" aria-live="polite">{statusText}</span><button className="wg-how" type="button" onClick={() => window.location.href = "/help"}>How to play <span>↗</span></button></div>
+        <div className="round-copy"><div className="round-name">WinGo <strong>{currentMode.label}</strong></div><div className="round-period"><span>PERIOD</span><b>{currentRound?.period_id ?? statusText}</b></div><button className="wg-how" type="button" onClick={() => window.location.href = "/help"}>How to play <span>↗</span></button></div>
         <div className="round-clock"><span className="eyebrow">TIME LEFT</span><div className="timer-digits"><span>{formatCountdown(remaining).slice(0, 2)[0]}</span><span>{formatCountdown(remaining).slice(0, 2)[1]}</span><i>:</i><span>{formatCountdown(remaining).slice(3, 4)[0]}</span><span>{formatCountdown(remaining).slice(4, 5)[0]}</span></div><span className="timer-note">{currentRound ? (bettingOpen ? "Betting open" : "Betting closed · result pending") : "Waiting for server round"}</span></div>
         <div className="round-recent"><span className="eyebrow">RECENT RESULTS</span><div id="recentResults">{recentResults.length ? recentResults.slice(0, 10).map((r) => <span key={r.period_id} className={`number-ball ${r.result_color.toLowerCase()}`} title={`${r.period_id} · ${r.result_size}`}>{r.result_number}</span>) : <span className="recent-placeholder">{feedError ? "Unable to load results." : "Published results will appear here."}</span>}</div></div>
       </section>
 
       <section className={`wg-bets ${bettingOpen ? "" : "betting-closed"}`}>
-        <div className="bet-section-heading"><div><span className="eyebrow">MAKE A SELECTION</span><h2>Pick your outcome</h2></div><span className="selection-hint">Select one option</span></div>
+        <div className="bet-section-heading"><div><h2>Pick your outcome</h2></div><span className="selection-hint">Select one option</span></div>
         <div className="wg-colours">{(["Green", "Violet", "Red"] as const).map((c) => <button key={c} className={`colour-bet ${c.toLowerCase()} ${selection?.value === c ? "selected" : ""}`} disabled={!bettingOpen} onClick={() => choose("colour", c)}><i/>{c}</button>)}</div>
         <div className="number-heading"><span>NUMBER</span><small>Choose 0–9</small></div>
         <div className="number-grid wg-number-grid">{Array.from({ length: 10 }, (_, n) => <button key={n} className={`number-ball ${selection?.value === String(n) ? "selected" : ""}`} data-selection={n} disabled={!bettingOpen} onClick={() => choose("number", String(n))}>{n}</button>)}</div>
