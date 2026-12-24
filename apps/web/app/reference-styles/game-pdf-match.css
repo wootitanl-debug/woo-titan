@@ -110,3 +110,98 @@
   .wg-modes .mode{min-height:58px}
   .wg-number-grid .number-ball{width:min(100%,40px)}
 }
+/* Mobile first-screen betting layout refinement */
+@media(max-width:420px){
+  .wg-game{margin-top:8px;gap:8px}
+  .wg-wallet{padding:10px 12px;border-radius:15px}
+  .wg-balance{margin:0 0 8px}
+  .wg-balance strong{font-size:26px}
+  .wg-wallet-actions a{min-height:34px;padding:0 10px;font-size:11px}
+  .refresh-balance{width:26px;height:26px}
+  .wg-announcement{gap:7px;padding:0 2px}
+  .wg-announcement p{font-size:10px;line-height:1.25}
+  .announcement-mark{width:21px;height:21px;flex-basis:21px}
+  .wg-announcement a{font-size:10px}
+  .wg-mode-section{padding:10px;border-radius:14px}
+  .section-heading h1{font-size:14px}
+  .wg-modes{gap:5px;margin-top:8px}
+  .wg-modes .mode{min-height:65px;padding:5px 2px;gap:1px;border-radius:10px}
+  .mode-orbit{width:27px;height:27px;font-size:9px}
+  .mode-name{font-size:10px}
+  .wg-modes .mode small{font-size:8px}
+  .wg-round{padding:10px;gap:7px;border-radius:14px}
+  .round-name{font-size:15px}
+  .round-period{margin-top:6px}
+  .round-period b{font-size:10px}
+  .wg-how{margin-top:6px;padding:4px 8px;font-size:9px}
+  .round-clock{min-width:108px;padding:8px 6px}
+  .round-clock .eyebrow{margin-bottom:4px}
+  .timer-digits span{width:19px;height:29px;font-size:16px}
+  .timer-note{font-size:8px;margin-top:4px}
+  .round-recent{padding-top:7px;gap:7px}
+  .recent-result{width:25px;height:25px;flex-basis:25px}
+  .recent-result span{font-size:10px}
+  .wg-bets{padding:10px;border-radius:14px;display:grid;grid-template-columns:1fr 1fr;column-gap:8px;row-gap:0}
+  .wg-bets>.bet-section-heading,.wg-bets>.wg-colours{grid-column:1/-1}
+  .wg-bets>.number-heading:not(.size-heading){grid-column:1/-1;grid-row:3}
+  .wg-bets>.wg-number-grid{grid-column:1/-1;grid-row:4}
+  .wg-bets>.size-heading{grid-column:1/-1;grid-row:5;margin-top:7px}
+  .wg-bets>.wg-big-small{grid-column:1/-1;grid-row:6}
+  .bet-section-heading h2{font-size:14px}
+  .wg-colours{gap:6px;margin-top:8px}
+  .wg-colours .colour-bet{min-height:35px;font-size:11px}
+  .number-heading{margin:8px 1px 5px;font-size:9px}
+  .wg-number-grid{gap:5px;padding:6px;border-radius:10px}
+  .wg-number-grid .number-ball{width:min(100%,39px);border-radius:9px;font-size:16px}
+  .wg-bets>.size-heading{margin-bottom:4px}
+  .wg-big-small{gap:6px}
+  .wg-big-small .size-bet{min-height:36px;border-radius:9px}
+  .size-bet span{font-size:12px}
+  .size-bet small{font-size:9px}
+  .wg-history{padding:11px;border-radius:14px}
+}
+@media(max-width:360px){
+  .wg-game{width:calc(100% - 16px);gap:7px}
+  .wg-wallet,.wg-mode-section,.wg-bets,.wg-history{padding:9px}
+  .wg-round{padding:8px}
+  .round-clock{min-width:98px}
+  .timer-digits span{width:17px;height:27px;font-size:15px}
+  .wg-number-grid .number-ball{width:min(100%,35px)}
+}
+
+/* Compact play surface: remove repeated guidance and reclaim mobile space. */
+.wg-announcement p,
+.wg-announcement .announcement-mark,
+.selection-hint,
+.number-heading small,
+.size-heading small{display:none!important}
+.wg-announcement{justify-content:flex-end;min-height:0;padding:0 2px;gap:0}
+.wg-announcement a{font-size:10px}
+@media(max-width:600px){
+  .wg-game{gap:7px;margin-top:7px}
+  .wg-wallet{padding:9px 11px}
+  .wg-balance{margin-bottom:6px}
+  .wg-wallet-actions a{min-height:33px}
+  .wg-mode-section{padding:9px}
+  .section-heading h1{margin-top:2px;font-size:14px}
+  .wg-modes{margin-top:6px}
+  .wg-modes .mode{min-height:56px;padding:4px 2px}
+  .wg-round{padding:9px;gap:6px}
+  .round-name{font-size:15px}
+  .round-period{margin-top:5px}
+  .wg-how{margin-top:5px;padding:4px 7px}
+  .round-clock{padding:7px 6px}
+  .round-recent{padding-top:6px}
+  .wg-bets{padding:9px}
+  .bet-section-heading h2{margin-top:2px;font-size:14px}
+  .wg-colours{margin-top:7px}
+  .wg-colours .colour-bet{min-height:35px}
+  .number-heading{margin:9px 1px 5px}
+  .wg-number-grid{gap:5px;padding:6px}
+  .wg-number-grid .number-ball{width:min(100%,42px);border-radius:9px;font-size:17px}
+  .size-heading{margin-top:8px}
+  .wg-big-small{gap:6px}
+  .wg-big-small .size-bet{min-height:35px}
+  .wg-history{padding:10px}
+  .history-title{margin-bottom:7px}
+}
