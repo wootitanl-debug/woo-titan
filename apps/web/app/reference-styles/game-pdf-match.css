@@ -257,3 +257,51 @@
   .wg-modes .mode{min-height:68px}
   .wg-number-grid .number-ball{width:min(100%,44px);height:44px}
 }
+
+
+/* Header wallet dropdown and simplified game headings */
+.wg-header{grid-template-columns:36px 1fr auto}
+.wg-header-actions{align-items:center}
+.wg-header-wallet{position:relative}
+.wg-header-actions .header-balance-trigger{
+  display:flex;align-items:center;justify-content:center;gap:4px;
+  width:auto;min-width:86px;height:36px;padding:0 9px;
+  border:1px solid #d6b45d55;border-radius:11px;
+  background:linear-gradient(135deg,#3b321d,#171d27);
+  color:#f5d98c;font-size:14px;font-weight:850;white-space:nowrap
+}
+.header-balance-trigger small{font-size:9px;color:#d9bd75}
+.header-balance-trigger i{font-style:normal;font-size:13px;margin-left:2px;color:#d9bd75}
+.header-wallet-menu{
+  position:absolute;z-index:50;right:0;top:calc(100% + 9px);width:218px;
+  padding:12px;border:1px solid #c5a65a66;border-radius:14px;
+  background:linear-gradient(145deg,#242a31,#111820);
+  box-shadow:0 14px 35px #0009;display:flex;flex-direction:column;gap:7px
+}
+.header-wallet-total{display:flex;flex-direction:column;gap:4px;padding:3px 3px 9px;border-bottom:1px solid #ffffff18}
+.header-wallet-total>span{font-size:9px;letter-spacing:1.3px;color:#b9b4a6;font-weight:800}
+.header-wallet-total strong{font-size:22px;color:#f3d88e}
+.header-wallet-total small{font-size:11px}
+.wg-header-actions .header-wallet-menu a,
+.wg-header-actions .header-wallet-menu button{
+  display:flex;align-items:center;justify-content:flex-start;width:100%;height:auto;min-height:35px;
+  padding:7px 9px;border:1px solid #ffffff12;border-radius:8px;
+  background:#ffffff08;color:#eee9dc;text-decoration:none;font-size:12px;font-weight:650
+}
+.wg-header-actions .header-wallet-menu .header-wallet-refresh{color:#e6cb82}
+.round-period{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+.round-period span{white-space:nowrap}
+.round-period b{overflow-wrap:anywhere}
+.round-copy>.round-name{margin-top:0}
+.section-heading h1{margin-top:0}
+.bet-section-heading h2{margin-top:0}
+@media(max-width:600px){
+  .wg-header{grid-template-columns:28px 1fr auto;width:calc(100% - 30px)}
+  .wg-header-actions{gap:7px}
+  .wg-header-actions .header-balance-trigger{min-width:75px;height:34px;padding:0 7px;font-size:12px}
+  .wg-header-actions>a{width:34px;height:34px}
+  .header-wallet-menu{width:205px}
+  .round-period{gap:6px;margin-top:5px}
+  .round-period span{font-size:9px}
+  .round-period b{font-size:11px}
+}
