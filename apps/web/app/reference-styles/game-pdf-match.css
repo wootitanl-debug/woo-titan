@@ -205,3 +205,55 @@
   .wg-history{padding:10px}
   .history-title{margin-bottom:7px}
 }
+
+
+/* Balanced mobile redesign: compact balance strip, fuller game tiles. */
+@media(max-width:600px){
+  .wg-game{gap:11px;margin-top:10px}
+  .wg-wallet{
+    display:flex;align-items:center;gap:10px;flex-wrap:nowrap;
+    min-height:48px;padding:7px 12px;border-radius:13px;
+  }
+  .wallet-topline{display:flex;align-items:center;gap:5px;flex:0 0 auto;margin:0}
+  .wallet-topline .eyebrow{font-size:9px;letter-spacing:.7px}
+  .wg-wallet .refresh-balance{width:25px;height:25px;min-width:25px;min-height:25px}
+  .wg-balance{display:flex;align-items:baseline;gap:4px;margin:0 0 0 auto}
+  .wg-balance strong{font-size:19px;line-height:1.1}
+  .wg-balance .balance-unit{font-size:10px}
+  .wg-wallet-actions{display:flex;gap:5px;margin:0 0 0 3px}
+  .wg-wallet-actions a{min-height:29px;padding:0 8px;font-size:9px;border-radius:8px;white-space:nowrap}
+  .wg-wallet-actions a span{font-size:12px}
+  .wg-announcement{display:none}
+  .wg-mode-section{padding:13px;border-radius:16px}
+  .section-heading h1{font-size:16px}
+  .wg-modes{gap:7px;margin-top:10px}
+  .wg-modes .mode{min-height:73px;padding:7px 4px;gap:3px;border-radius:12px}
+  .mode-orbit{width:30px;height:30px;font-size:11px}
+  .mode-name{font-size:11px}
+  .wg-modes .mode small{font-size:9px}
+  .wg-round{padding:13px;gap:10px;border-radius:16px}
+  .round-name{font-size:17px}
+  .round-clock{min-width:116px;padding:10px 8px;border-radius:13px}
+  .timer-digits span{width:22px;height:35px;font-size:18px}
+  .wg-bets{padding:13px;border-radius:16px}
+  .bet-section-heading h2{font-size:16px}
+  .wg-colours{gap:8px;margin-top:10px}
+  .wg-colours .colour-bet{min-height:43px;font-size:12px;border-radius:11px}
+  .number-heading{margin:13px 1px 8px;font-size:10px}
+  .wg-number-grid{gap:7px;padding:9px;border-radius:13px}
+  .wg-number-grid .number-ball{width:min(100%,49px);height:49px;border-radius:12px;font-size:20px}
+  .size-heading{margin-top:12px}
+  .wg-big-small{gap:8px}
+  .wg-big-small .size-bet{min-height:45px;border-radius:11px}
+  .size-bet span{font-size:14px}
+  .size-bet small{font-size:10px}
+  .wg-history{padding:13px;border-radius:16px}
+}
+@media(max-width:380px){
+  .wg-wallet{gap:6px;padding:7px 9px}
+  .wallet-topline .eyebrow{font-size:8px}
+  .wg-balance strong{font-size:17px}
+  .wg-wallet-actions a{padding:0 6px;font-size:8px}
+  .wg-modes .mode{min-height:68px}
+  .wg-number-grid .number-ball{width:min(100%,44px);height:44px}
+}
