@@ -76,14 +76,18 @@ export async function GET(request: NextRequest) {
           WHERE gm.is_enabled = true
             AND ($1 = 'ALL' OR gm.mode_code = $1)
             AND r.status IN ('SCHEDULED', 'BETTING_OPEN', 'BETTING_CLOSED', 'DRAWING')
-            AND r.draw_at >= now() - interval '10 minutes'
+            AND (
+              (r.scheduled_at <= now() AND r.draw_at > now())
+              OR (r.status = 'SCHEDULED' AND r.scheduled_at > now())
+              OR (r.status IN ('BETTING_CLOSED','DRAWING') AND r.draw_at >= now() - interval '15 seconds')
+            )
           ORDER BY gm.mode_code,
-                   CASE r.status
-                     WHEN 'BETTING_OPEN' THEN 0
-                     WHEN 'BETTING_CLOSED' THEN 1
-                     WHEN 'DRAWING' THEN 2
-                     ELSE 3
+                   CASE
+                     WHEN r.scheduled_at <= now() AND r.draw_at > now() THEN 0
+                     WHEN r.status = 'SCHEDULED' AND r.scheduled_at > now() THEN 1
+                     ELSE 2
                    END,
+                   CASE WHEN r.scheduled_at <= now() THEN r.scheduled_at END DESC,
                    r.scheduled_at ASC,
                    r.id DESC`,
         [requestedMode]
