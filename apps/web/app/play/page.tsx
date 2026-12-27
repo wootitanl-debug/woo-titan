@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 const modes = [
   { id: "30", code: "30S", orbit: "30", name: "WinGo", detail: "30 seconds", label: "30sec" },
@@ -78,6 +78,9 @@ export default function PlayPage() {
   const [betSubmitting, setBetSubmitting] = useState(false);
   const [betMessage, setBetMessage] = useState("");
   const [pendingBetKey, setPendingBetKey] = useState<string | null>(null);
+  const [settlementNotice, setSettlementNotice] = useState<MyBet | null>(null);
+  const seenBetStatuses = useRef<Map<string, string>>(new Map());
+  const firstBetsLoad = useRef(true);
   const total = useMemo(() => amount * multiplier * quantity, [amount, multiplier, quantity]);
   const currentMode = modes.find((m) => m.id === mode)!;
   const modeFeed = feed?.modes.find((m) => m.mode_code === currentMode.code);
@@ -87,7 +90,9 @@ export default function PlayPage() {
   // at betting_closes_at, exactly five seconds before the draw.
   const roundDeadline = currentRound?.draw_at ?? null;
   const serverNow = clockNow + serverClockOffset;
-  const remaining = roundDeadline ? new Date(roundDeadline).getTime() - serverNow : 0;
+  const deadlineMs = roundDeadline ? new Date(roundDeadline).getTime() : 0;
+  const remaining = deadlineMs > 0 && Number.isFinite(deadlineMs) ? Math.max(0, deadlineMs - serverNow) : 0;
+  const countdownText = formatCountdown(remaining);
   const bettingCloseAt = currentRound?.betting_closes_at ? new Date(currentRound.betting_closes_at).getTime() : 0;
   const bettingOpen = Boolean(currentRound && currentRound.status === "BETTING_OPEN" && serverNow < bettingCloseAt);
 
@@ -123,11 +128,13 @@ export default function PlayPage() {
       } catch { setAuthenticated(false); }
     };
     void loadPlayer();
-    const poll = window.setInterval(() => { void load(); void loadPlayer(); }, 5000);
-    const clock = window.setInterval(() => setClockNow(Date.now()), 250);
+    const poll = window.setInterval(() => { void load(); }, 2000);
+    const balancePoll = window.setInterval(() => { void loadPlayer(); }, 10000);
+    const clock = window.setInterval(() => setClockNow(Date.now()), 200);
     return () => {
       active = false;
       window.clearInterval(poll);
+      window.clearInterval(balancePoll);
       window.clearInterval(clock);
     };
   }, []);
@@ -146,9 +153,28 @@ export default function PlayPage() {
       const response = await fetch("/api/game/bets", { cache: "no-store" });
       if (!response.ok) { setMyBets([]); return; }
       const data = await response.json();
-      setMyBets(Array.isArray(data.bets) ? data.bets : []);
+      const bets: MyBet[] = Array.isArray(data.bets) ? data.bets : [];
+      if (firstBetsLoad.current) {
+        for (const bet of bets) seenBetStatuses.current.set(bet.id, bet.status);
+        firstBetsLoad.current = false;
+      } else {
+        const newlySettled = bets.find((bet) => {
+          const previous = seenBetStatuses.current.get(bet.id);
+          return previous === "ACCEPTED" && (bet.status === "WON" || bet.status === "LOST");
+        });
+        if (newlySettled) setSettlementNotice(newlySettled);
+        for (const bet of bets) seenBetStatuses.current.set(bet.id, bet.status);
+      }
+      setMyBets(bets);
     } catch { setMyBets([]); }
   };
+  useEffect(() => {
+    if (!authenticated) return;
+    void loadMyBets();
+    const betPoll = window.setInterval(() => { void loadMyBets(); }, 2500);
+    return () => window.clearInterval(betPoll);
+  }, [authenticated]);
+
   const placeBet = async () => {
     if (!authenticated) { setBetMessage("Please sign in before placing a bet."); return; }
     if (!currentRound?.id || !bettingOpen || !selection) {
@@ -169,6 +195,8 @@ export default function PlayPage() {
       const data = await response.json().catch(() => ({}));
       if (!response.ok) { setPendingBetKey(null); setBetMessage(data.error || "Your bet could not be accepted."); return; }
       setPendingBetKey(null);
+      if (data.bet?.id) seenBetStatuses.current.set(String(data.bet.id), "ACCEPTED");
+      firstBetsLoad.current = false;
       setBetMessage(`Bet accepted. ${total.toLocaleString("en-IN")} BC stake recorded.`);
       setPlayerBalance(value => value === null ? null : value - total);
       await loadMyBets();
@@ -207,7 +235,7 @@ export default function PlayPage() {
 
       <section className="wg-round">
         <div className="round-copy"><div className="round-name">WinGo <strong>{currentMode.label}</strong></div><div className="round-period"><span>PERIOD</span><b>{currentRound?.period_id ?? statusText}</b></div><button className="wg-how" type="button" onClick={() => window.location.href = "/help"}>How to play <span>↗</span></button></div>
-        <div className="round-clock"><span className="eyebrow">TIME LEFT</span><div className="timer-digits"><span>{formatCountdown(remaining).slice(0, 2)[0]}</span><span>{formatCountdown(remaining).slice(0, 2)[1]}</span><i>:</i><span>{formatCountdown(remaining).slice(3, 4)[0]}</span><span>{formatCountdown(remaining).slice(4, 5)[0]}</span></div><span className="timer-note">{currentRound ? (bettingOpen ? "Betting open" : "Betting closed · result pending") : "Waiting for server round"}</span></div>
+        <div className="round-clock"><span className="eyebrow">TIME LEFT</span><div className="timer-digits"><span>{countdownText.slice(0, 2)[0]}</span><span>{countdownText.slice(0, 2)[1]}</span><i>:</i><span>{countdownText.slice(3, 4)[0]}</span><span>{countdownText.slice(4, 5)[0]}</span></div><span className="timer-note">{currentRound ? (bettingOpen ? "Betting open" : "Betting closed · result pending") : "Waiting for server round"}</span></div>
         <div className="round-recent"><span className="eyebrow">RECENT RESULTS</span><div id="recentResults">{recentResults.length ? recentResults.slice(0, 10).map((r) => <span key={r.period_id} className={`number-ball ${r.result_color.toLowerCase()}`} title={`${r.period_id} · ${r.result_size}`}>{r.result_number}</span>) : <span className="recent-placeholder">{feedError ? "Unable to load results." : "Published results will appear here."}</span>}</div></div>
       </section>
 
@@ -245,6 +273,23 @@ export default function PlayPage() {
         <label className="wg-agree"><input type="checkbox" checked={agree} onChange={(e) => setAgree(e.target.checked)}/><span>I agree to the Game Rules</span></label>
         <div className="stake-popup-actions"><button onClick={close}>Cancel</button><button id="confirmButton" onClick={() => void placeBet()} disabled={betSubmitting || !bettingOpen}>{betSubmitting ? "Submitting…" : "Confirm bet"}</button></div>
         <p className="preview-disclaimer">{betMessage || (authenticated ? "Your stake is deducted only after the server accepts the bet." : "Sign in to place a bet. No BC is deducted before acceptance.")}</p>
+      </section>
+    </div>}
+    {settlementNotice && <div className="wg-settlement-backdrop" role="presentation" onClick={() => setSettlementNotice(null)}>
+      <section className={`wg-settlement-card ${settlementNotice.status === "WON" ? "is-won" : "is-lost"}`} role="dialog" aria-modal="true" aria-labelledby="settlementTitle" onClick={(e) => e.stopPropagation()}>
+        <button className="wg-settlement-close" type="button" onClick={() => setSettlementNotice(null)} aria-label="Close">×</button>
+        <span className="wg-settlement-icon">{settlementNotice.status === "WON" ? "✓" : "×"}</span>
+        <span className="eyebrow">WINGO RESULT</span>
+        <h2 id="settlementTitle">{settlementNotice.status === "WON" ? "Congratulations! You won" : "Better luck next time"}</h2>
+        <div className="wg-settlement-amount">{settlementNotice.status === "WON" ? "+" : "−"}{(settlementNotice.status === "WON" ? settlementNotice.selections.reduce((sum, item) => sum + Number(item.payout_units || 0), 0) : Number(settlementNotice.total_stake_units)).toLocaleString("en-IN")} <small>BC</small></div>
+        <div className="wg-settlement-details">
+          <span>Game ID<strong>{settlementNotice.id}</strong></span>
+          <span>Period<strong>{settlementNotice.period_id}</strong></span>
+          <span>Selection<strong>{settlementNotice.selections.map(item => `${item.type} ${item.code}`).join(", ")}</strong></span>
+          <span>Stake<strong>{Number(settlementNotice.total_stake_units).toLocaleString("en-IN")} BC</strong></span>
+          <span>Result<strong>{settlementNotice.result_number ?? "—"}</strong></span>
+        </div>
+        <button className="wg-settlement-ok" type="button" onClick={() => { setSettlementNotice(null); void loadMyBets(); }}>Continue</button>
       </section>
     </div>}
   </div>;
