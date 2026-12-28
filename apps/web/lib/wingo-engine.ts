@@ -132,7 +132,7 @@ const SCHEDULER_ADVISORY_LOCK_ID = 78123001;
 function schedulerPeriodId(startMs: number): string {
   const date = new Date(startMs);
   const two = (value: number) => String(value).padStart(2, "0");
-  return `${date.getUTCFullYear()}${two(date.getUTCMonth() + 1)}${two(date.getUTCHours())}${two(date.getUTCMinutes())}${two(date.getUTCSeconds())}`;
+  return `${date.getUTCFullYear()}${two(date.getUTCMonth() + 1)}${two(date.getUTCDate())}${two(date.getUTCHours())}${two(date.getUTCMinutes())}${two(date.getUTCSeconds())}`;
 }
 
 function isWithinOperatingSchedule(mode: SchedulerMode, startMs: number): boolean {
