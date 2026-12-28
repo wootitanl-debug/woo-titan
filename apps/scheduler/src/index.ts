@@ -20,7 +20,7 @@ function isEnabled(value: unknown): boolean { return value === true || value ===
 function periodId(startMs: number): string {
   const date = new Date(startMs);
   const two = (value: number) => String(value).padStart(2, "0");
-  return `${date.getUTCFullYear()}${two(date.getUTCMonth()+1)}${two(date.getUTCDate())}${two(date.getUTCHours())}${two(date.getUTCMinutes())}${two(date.getUTCSeconds())}${String(date.getUTCMilliseconds()).padStart(3,"0")}`;
+  return `${date.getUTCFullYear()}${two(date.getUTCMonth()+1)}${two(date.getUTCDate())}${two(date.getUTCHours())}${two(date.getUTCMinutes())}${two(date.getUTCSeconds())}`;
 }
 function isWithinOperatingSchedule(mode: ModeRow, startMs: number): boolean {
   if (!mode.schedule_enabled) return true;
