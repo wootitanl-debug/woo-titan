@@ -87,6 +87,10 @@ export async function GET(request: NextRequest) {
                      WHEN r.status = 'SCHEDULED' AND r.scheduled_at > now() THEN 1
                      ELSE 2
                    END,
+                   CASE
+                     WHEN r.period_id = to_char(r.scheduled_at AT TIME ZONE 'UTC', 'YYYYMMDDHH24MISS') THEN 0
+                     ELSE 1
+                   END,
                    CASE WHEN r.scheduled_at <= now() THEN r.scheduled_at END DESC,
                    r.scheduled_at ASC,
                    r.id DESC`,
