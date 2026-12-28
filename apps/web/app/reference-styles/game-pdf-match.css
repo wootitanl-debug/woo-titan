@@ -295,3 +295,40 @@
 .wg-settlement-details span{display:flex;justify-content:space-between;gap:12px;padding:10px 11px;border-bottom:1px solid #ffffff12;color:#aeb9c7;font-size:11px}.wg-settlement-details span:last-child{border:0}.wg-settlement-details strong{max-width:65%;overflow-wrap:anywhere;text-align:right;color:#f5f6f8;font-size:11px}
 .wg-settlement-ok{width:100%;min-height:47px;border:0;border-radius:12px;background:linear-gradient(135deg,#f0d99b,#bd914b);color:#211a0d;font-weight:950}
 @media(max-width:520px){.wg-header-wallet>summary{min-height:36px;padding:0 8px;gap:4px}.wg-header-wallet>summary strong{font-size:11px}.round-recent .number-ball{width:27px;height:27px}.wg-settlement-card{padding:22px 15px 16px}}
+
+
+/* WOO TITAN — final mobile play-screen polish (visual only). */
+html{scroll-padding-bottom:calc(120px + env(safe-area-inset-bottom,0px))}
+body.wg-game-page{min-height:100%;min-height:100dvh;padding-bottom:calc(120px + env(safe-area-inset-bottom,0px))}
+.wg-game{padding-bottom:calc(110px + env(safe-area-inset-bottom,0px))}
+.round-recent{min-width:0;flex-wrap:nowrap;overflow:hidden}
+.round-recent #recentResults{flex:1 1 auto;min-width:0;flex-wrap:nowrap;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;-webkit-overflow-scrolling:touch;padding:2px 1px 5px}
+.round-recent #recentResults::-webkit-scrollbar{display:none}
+.round-recent .number-ball{flex:0 0 29px}
+.wg-header-wallet,.wg-header-wallet button,.header-balance-trigger{white-space:nowrap;font-variant-numeric:tabular-nums}
+.wg-bets{scroll-margin-bottom:calc(120px + env(safe-area-inset-bottom,0px))}
+.wg-big-small{grid-template-columns:repeat(2,minmax(0,1fr))}
+.wg-big-small .size-bet{min-width:0;display:flex;align-items:center;justify-content:center;gap:9px;padding:10px 8px}
+@media(max-width:600px){
+  .wg-game{width:calc(100% - 24px);gap:10px;margin-top:9px;padding-bottom:calc(140px + env(safe-area-inset-bottom,0px))}
+  .wg-header{width:calc(100% - 32px)}
+  .wg-round{row-gap:9px}
+  .round-recent{gap:8px;padding-top:10px}
+  .round-recent .eyebrow{font-size:9px;letter-spacing:1px;flex:0 0 auto}
+  .round-recent .number-ball{width:28px;height:28px;flex-basis:28px}
+  .wg-bets{padding:14px;margin:0}
+  .bet-section-heading{margin-bottom:2px}
+  .number-heading{margin-top:12px;margin-bottom:7px}
+  .wg-number-grid{gap:7px;padding:9px}
+  .wg-number-grid .number-ball{width:min(100%,50px);height:auto;aspect-ratio:1}
+  .size-heading{margin-top:13px}
+  .wg-big-small{gap:9px;margin-top:8px}
+  .wg-big-small .size-bet{min-height:52px;padding:11px 8px}
+  .wg-history{margin-top:0;scroll-margin-bottom:calc(120px + env(safe-area-inset-bottom,0px))}
+}
+@media(max-width:380px){
+  .wg-game{width:calc(100% - 20px);gap:9px;padding-bottom:calc(150px + env(safe-area-inset-bottom,0px))}
+  .wg-big-small .size-bet{min-height:50px;gap:6px}
+  .size-bet span{font-size:13px}
+  .size-bet small{font-size:9px}
+}
