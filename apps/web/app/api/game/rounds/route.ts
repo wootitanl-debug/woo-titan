@@ -87,10 +87,6 @@ export async function GET(request: NextRequest) {
                      WHEN r.status = 'SCHEDULED' AND r.scheduled_at > now() THEN 1
                      ELSE 2
                    END,
-                   CASE
-                     WHEN r.period_id = to_char(r.scheduled_at AT TIME ZONE 'UTC', 'YYYYMMDDHH24MISS') THEN 0
-                     ELSE 1
-                   END,
                    CASE WHEN r.scheduled_at <= now() THEN r.scheduled_at END DESC,
                    r.scheduled_at ASC,
                    r.id DESC`,
@@ -100,6 +96,7 @@ export async function GET(request: NextRequest) {
         `WITH published AS (
            SELECT
              gm.mode_code,
+             gm.display_name,
              r.period_id,
              r.published_at,
              r.draw_at,
@@ -137,7 +134,7 @@ export async function GET(request: NextRequest) {
             AND r.published_at IS NOT NULL
             AND ($1 = 'ALL' OR gm.mode_code = $1)
          )
-         SELECT mode_code, period_id, published_at, draw_at,
+         SELECT mode_code, display_name, period_id, published_at, draw_at,
                 result_number, result_color, result_size, derivation_version,
                 result_payload, commitment_algorithm, commitment_hash,
                 revealed_seed, committed_at, revealed_at,
