@@ -216,11 +216,15 @@ async function createScheduledRounds(pool: Pool): Promise<number> {
         continue;
       }
 
-      // Schedule only future periods so each round's seed can be committed
-      // before its betting window opens.
-      const firstStart = (Math.floor(now / durationMs) + 1) * durationMs;
+      // Create the current period when its betting window is still open.
+      // This prevents the public feed from presenting the next future period
+      // as the current round (which produces oversized countdowns and closed
+      // betting controls). Seed commitment still runs immediately after round
+      // creation and always happens before betting closes.
+      const firstStart = Math.floor(now / durationMs) * durationMs;
       for (let index = 0; index < SCHEDULER_LOOKAHEAD_PERIODS; index += 1) {
         const startMs = firstStart + index * durationMs;
+        if (startMs + bettingWindow * 1000 <= now) continue;
         if (!isWithinOperatingSchedule(mode, startMs)) continue;
         const opensAt = new Date(startMs);
         const closesAt = new Date(startMs + bettingWindow * 1000);
