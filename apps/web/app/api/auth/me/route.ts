@@ -30,6 +30,8 @@ export async function GET(request: NextRequest) {
        WHERE s.session_token_hash = $1
          AND s.revoked_at IS NULL
          AND s.expires_at > now()
+         AND s.last_seen_at > now() - interval '30 minutes'
+         AND s.created_at > now() - interval '7 days'
          AND a.account_type = 'PLAYER'
        LIMIT 1`,
       [tokenHash]
@@ -44,7 +46,8 @@ export async function GET(request: NextRequest) {
     }
 
     await getPool().query(
-      `UPDATE identity.user_sessions SET last_seen_at = now() WHERE id = $1`,
+      `UPDATE identity.user_sessions SET last_seen_at = now(),
+         expires_at = LEAST(created_at + interval '7 days', now() + interval '30 minutes') WHERE id = $1`,
       [player.session_id]
     );
 
