@@ -10,10 +10,10 @@ export async function getAdminSession(request:NextRequest):Promise<AdminSession|
  JOIN identity.account_contacts c ON c.account_id=a.id
  JOIN identity.account_roles ar ON ar.account_id=a.id AND ar.role_code IN ('MAIN_ADMIN','ADMIN')
  JOIN identity.admin_profiles ap ON ap.account_id=a.id AND ap.role_code=ar.role_code
- WHERE s.session_token_hash=$1 AND s.revoked_at IS NULL AND s.expires_at>now()
+ WHERE s.session_token_hash=$1 AND s.revoked_at IS NULL AND s.expires_at>now() AND s.last_seen_at > now() - interval '15 minutes' AND s.created_at > now() - interval '12 hours'
  AND a.account_type='ADMIN' AND a.status='ACTIVE' AND ap.username IS NOT NULL
  ORDER BY CASE ar.role_code WHEN 'MAIN_ADMIN' THEN 0 ELSE 1 END LIMIT 1`,[hash]);
  const x=r.rows[0];if(!x)return null;
- await getPool().query("UPDATE identity.user_sessions SET last_seen_at=now() WHERE id=$1",[x.session_id]);
+ await getPool().query("UPDATE identity.user_sessions SET last_seen_at=now(), expires_at=LEAST(created_at + interval '12 hours', now() + interval '15 minutes') WHERE id=$1",[x.session_id]);
  return {accountId:x.account_id,publicId:x.public_id,username:x.username,mobile:x.mobile_e164,roleCode:x.role_code,sessionId:x.session_id};
 }

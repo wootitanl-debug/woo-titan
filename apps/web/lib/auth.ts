@@ -3,7 +3,10 @@ import argon2 from "argon2";
 import { Pool, type PoolClient } from "pg";
 import type { NextRequest, NextResponse } from "next/server";
 
-const SESSION_TTL_SECONDS = 60 * 60 * 24 * 14;
+export const PLAYER_IDLE_TTL_SECONDS = 30 * 60;
+export const PLAYER_MAX_TTL_SECONDS = 60 * 60 * 24 * 7;
+export const ADMIN_IDLE_TTL_SECONDS = 15 * 60;
+export const ADMIN_MAX_TTL_SECONDS = 60 * 60 * 12;
 
 type GlobalWithPool = typeof globalThis & { __wooTitanAuthPool?: Pool };
 const globalWithPool = globalThis as GlobalWithPool;
@@ -71,11 +74,13 @@ export function hashSessionToken(token: string): string {
 export async function insertSession(
   client: PoolClient,
   accountId: string,
-  request: NextRequest
+  request: NextRequest,
+  accountType: "PLAYER" | "ADMIN" = "PLAYER"
 ): Promise<string> {
   const token = randomBytes(32).toString("base64url");
   const tokenHash = hashSessionToken(token);
-  const expiresAt = new Date(Date.now() + SESSION_TTL_SECONDS * 1000);
+  const ttl = accountType === "ADMIN" ? ADMIN_IDLE_TTL_SECONDS : PLAYER_IDLE_TTL_SECONDS;
+  const expiresAt = new Date(Date.now() + ttl * 1000);
   const userAgent = request.headers.get("user-agent")?.slice(0, 512) || null;
 
   await client.query(
@@ -88,13 +93,14 @@ export async function insertSession(
   return token;
 }
 
-export function setSessionCookie(response: NextResponse, token: string): void {
+export function setSessionCookie(response: NextResponse, token: string, accountType: "PLAYER" | "ADMIN" = "PLAYER"): void {
+  const maxAge = accountType === "ADMIN" ? ADMIN_MAX_TTL_SECONDS : PLAYER_MAX_TTL_SECONDS;
   response.cookies.set("wt_session", token, {
     httpOnly: true,
     secure: process.env.NODE_ENV === "production",
     sameSite: "lax",
     path: "/",
-    maxAge: SESSION_TTL_SECONDS
+    maxAge
   });
 }
 
