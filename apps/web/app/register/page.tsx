@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useState } from "react";
+import { FormEvent, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 
@@ -13,6 +13,19 @@ export default function RegisterPage() {
   const [acceptedTerms, setAcceptedTerms] = useState(false);
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [checkingSession, setCheckingSession] = useState(true);
+
+  useEffect(() => {
+    let active = true;
+    fetch("/api/auth/me", { credentials: "same-origin", cache: "no-store" })
+      .then((response) => response.ok ? response.json() : null)
+      .then((data) => {
+        if (active && data?.authenticated) router.replace("/profile");
+      })
+      .catch(() => undefined)
+      .finally(() => { if (active) setCheckingSession(false); });
+    return () => { active = false; };
+  }, [router]);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -35,7 +48,9 @@ export default function RegisterPage() {
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(data.error || "Registration could not be completed.");
-      router.replace("/profile");
+      const requested = new URLSearchParams(window.location.search).get("next") || "/profile";
+      const destination = requested.startsWith("/") && !requested.startsWith("//") ? requested : "/profile";
+      router.replace(destination);
       router.refresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Registration could not be completed.");
@@ -105,8 +120,8 @@ export default function RegisterPage() {
             <span>I agree to the Terms and Conditions and understand BC is virtual currency only.</span>
           </label>
           {error && <p className="wt-auth-error" role="alert">{error}</p>}
-          <button className="wt-auth-submit" type="submit" disabled={submitting}>
-            {submitting ? "CREATING ACCOUNT…" : "CREATE ACCOUNT"}
+          <button className="wt-auth-submit" type="submit" disabled={submitting || checkingSession}>
+            {checkingSession ? "CHECKING SESSION…" : submitting ? "CREATING ACCOUNT…" : "CREATE ACCOUNT"}
           </button>
           <p className="wt-auth-notice">No OTP is required in this initial version. Your mobile number is not marked as verified.</p>
         </form>
