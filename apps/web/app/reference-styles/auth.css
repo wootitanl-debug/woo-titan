@@ -26,3 +26,15 @@
 .wt-auth-legal{font-size:9px;color:#77736a;margin:14px 0 0}
 .wt-auth-app .wt-footer{padding-top:24px}
 @media(max-width:380px){.wt-auth-card{padding:17px 14px}.wt-auth-wrap{margin-top:22px}.wt-register-wrap{margin-top:14px}}
+
+/* Account flow refinements */
+.wt-auth-recovery{display:flex;justify-content:flex-end;margin:-3px 0 12px}
+.wt-auth-recovery button{border:0;background:transparent;color:#f0d28a;font:inherit;font-size:11px;font-weight:800;padding:5px 0;cursor:pointer}
+.wt-auth-modal-backdrop{position:fixed;inset:0;z-index:1000;display:grid;place-items:center;padding:20px;background:rgba(0,0,0,.72);backdrop-filter:blur(5px)}
+.wt-auth-modal{width:min(100%,360px);padding:22px;border:1px solid #6d5428;border-radius:16px;background:#171612;box-shadow:0 18px 60px rgba(0,0,0,.55);color:#eee9dd}
+.wt-auth-modal h2{margin:0 0 10px;color:#f0d28a;font-size:18px}
+.wt-auth-modal p{margin:0 0 18px;color:#b9b2a5;font-size:13px;line-height:1.6}
+.wt-auth-modal .wt-auth-submit{width:100%}
+.wt-auth-submit:disabled{opacity:.55;cursor:not-allowed}
+.wt-auth-error{overflow-wrap:anywhere}
+@media(max-width:380px){.wt-auth-recovery button{min-height:34px}.wt-auth-modal{padding:18px}}
