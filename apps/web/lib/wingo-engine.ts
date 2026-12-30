@@ -493,8 +493,9 @@ async function settleDueRounds(pool: Pool): Promise<number> {
           AND verification.verification_status = 'PASSED'
           AND verification.commitment_valid = true
           AND verification.derivation_valid = true
+          AND r.draw_at <= now()
         ORDER BY r.draw_at, r.id
-        LIMIT 1
+        LIMIT 25
         FOR UPDATE OF r SKIP LOCKED`
     );
     let settledRounds = 0;
