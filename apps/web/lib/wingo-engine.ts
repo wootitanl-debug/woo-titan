@@ -130,9 +130,13 @@ const SCHEDULER_LOOKAHEAD_PERIODS = 3;
 const SCHEDULER_ADVISORY_LOCK_ID = 78123001;
 
 function schedulerPeriodId(startMs: number): string {
-  const date = new Date(startMs);
-  const two = (value: number) => String(value).padStart(2, "0");
-  return `${date.getUTCFullYear()}${two(date.getUTCMonth() + 1)}${two(date.getUTCDate())}${two(date.getUTCHours())}${two(date.getUTCMinutes())}${two(date.getUTCSeconds())}`;
+  // Period IDs are calendar timestamps in India Standard Time (UTC+05:30).
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit",
+    hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23"
+  }).formatToParts(new Date(startMs));
+  const value = (type: Intl.DateTimeFormatPartTypes) => parts.find(part => part.type === type)?.value ?? "00";
+  return `${value("year")}${value("month")}${value("day")}${value("hour")}${value("minute")}${value("second")}`;
 }
 
 function isWithinOperatingSchedule(mode: SchedulerMode, startMs: number): boolean {
