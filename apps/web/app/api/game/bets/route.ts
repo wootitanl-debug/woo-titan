@@ -178,7 +178,7 @@ export async function POST(request: NextRequest) {
     const settingsResult = await client.query(
       `SELECT setting_key, setting_value #>> '{}' AS value
          FROM game.game_settings
-        WHERE setting_key IN ('minimum_bet_units','maximum_selection_stake_units','maximum_player_round_stake_units','service_fee_percent')`
+        WHERE setting_key IN ('minimum_bet_units','maximum_selection_stake_units','maximum_player_round_stake_units')`
     );
     const settings = Object.fromEntries(settingsResult.rows.map(row => [row.setting_key, row.value]));
     const limits = limitsResult.rows[0] || {
@@ -198,14 +198,8 @@ export async function POST(request: NextRequest) {
     );
     if (Number(existingTotal.rows[0].total) + totalStake > maxRound) throw new Error("player_round_limit_exceeded");
 
-    const feeResult = await client.query(
-      `SELECT fee_percent::text FROM game.game_service_fees
-        WHERE (game_mode_id = $1 OR game_mode_id IS NULL)
-          AND effective_from <= now() AND (effective_until IS NULL OR effective_until > now())
-        ORDER BY (game_mode_id IS NOT NULL) DESC, effective_from DESC LIMIT 1`, [round.game_mode_id]
-    );
-    const feePercent = Number(feeResult.rows[0]?.fee_percent ?? settings.service_fee_percent ?? 0);
-    if (!Number.isFinite(feePercent) || feePercent < 0 || feePercent >= 100) throw new Error("invalid_fee_configuration");
+    // WinGo bets have no service fee. Historical fee columns remain for ledger compatibility.
+    const feePercent = 0;
 
     const betId = randomUUID();
     let totalFee = 0;
