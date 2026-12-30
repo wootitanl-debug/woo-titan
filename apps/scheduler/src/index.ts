@@ -18,9 +18,13 @@ function requiredEnv(name: string): string {
 }
 function isEnabled(value: unknown): boolean { return value === true || value === "true"; }
 function periodId(startMs: number): string {
-  const date = new Date(startMs);
-  const two = (value: number) => String(value).padStart(2, "0");
-  return `${date.getUTCFullYear()}${two(date.getUTCMonth()+1)}${two(date.getUTCDate())}${two(date.getUTCHours())}${two(date.getUTCMinutes())}${two(date.getUTCSeconds())}`;
+  // Keep period IDs aligned to the Kolkata game calendar, not the host timezone.
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit",
+    hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23"
+  }).formatToParts(new Date(startMs));
+  const value = (type: Intl.DateTimeFormatPartTypes) => parts.find(part => part.type === type)?.value ?? "00";
+  return `${value("year")}${value("month")}${value("day")}${value("hour")}${value("minute")}${value("second")}`;
 }
 function isWithinOperatingSchedule(mode: ModeRow, startMs: number): boolean {
   if (!mode.schedule_enabled) return true;
