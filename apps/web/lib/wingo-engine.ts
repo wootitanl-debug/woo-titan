@@ -505,157 +505,168 @@ async function settleDueRounds(pool: Pool): Promise<number> {
     let settledRounds = 0;
 
     for (const round of due.rows) {
-      const systemAccounts = await client.query(
-        `SELECT account_code, id FROM finance.accounting_accounts
-          WHERE account_code IN ('SYSTEM-WINGO-BET-ESCROW','SYSTEM-WINGO-GAME-REVENUE','SYSTEM-WINGO-PAYOUT-EXPENSE')
-            AND account_scope = 'SYSTEM' AND is_active = true`
-      );
-      const systemIds = Object.fromEntries(systemAccounts.rows.map(row => [row.account_code, row.id])) as Record<string, string>;
-      const escrowId = systemIds['SYSTEM-WINGO-BET-ESCROW'];
-      const revenueId = systemIds['SYSTEM-WINGO-GAME-REVENUE'];
-      const expenseId = systemIds['SYSTEM-WINGO-PAYOUT-EXPENSE'];
-      if (!escrowId || !revenueId || !expenseId) {
-        throw new Error('WinGo settlement system ledger accounts are not provisioned. Apply migration 024.');
-      }
-
-      const bets = await client.query(
-        `SELECT b.id, b.player_account_id, b.status, b.stake_ledger_transaction_id
-           FROM game.bets b
-          WHERE b.round_id = $1 AND b.status = 'ACCEPTED'
-          ORDER BY b.id
-          FOR UPDATE`, [round.id]
-      );
-
-      for (const bet of bets.rows) {
-        if (!bet.stake_ledger_transaction_id) {
-          throw new Error(`Accepted bet ${bet.id} has no posted stake ledger transaction; refusing to settle unbacked stake.`);
-        }
-        const postedStake = await client.query(
-          `SELECT 1 FROM finance.ledger_transactions
-            WHERE id = $1 AND status = 'POSTED' AND transaction_type = 'BET_STAKE'`,
-          [bet.stake_ledger_transaction_id]
+      await client.query("SAVEPOINT settle_one_round");
+      try {
+        const systemAccounts = await client.query(
+          `SELECT account_code, id FROM finance.accounting_accounts
+            WHERE account_code IN ('SYSTEM-WINGO-BET-ESCROW','SYSTEM-WINGO-GAME-REVENUE','SYSTEM-WINGO-PAYOUT-EXPENSE')
+              AND account_scope = 'SYSTEM' AND is_active = true`
         );
-        if (!postedStake.rowCount) {
-          throw new Error(`Accepted bet ${bet.id} does not have a posted BET_STAKE transaction.`);
+        const systemIds = Object.fromEntries(systemAccounts.rows.map(row => [row.account_code, row.id])) as Record<string, string>;
+        const escrowId = systemIds['SYSTEM-WINGO-BET-ESCROW'];
+        const revenueId = systemIds['SYSTEM-WINGO-GAME-REVENUE'];
+        const expenseId = systemIds['SYSTEM-WINGO-PAYOUT-EXPENSE'];
+        if (!escrowId || !revenueId || !expenseId) {
+          throw new Error('WinGo settlement system ledger accounts are not provisioned. Apply migration 024.');
         }
 
-        const playerAccount = await client.query(
-          `SELECT aa.id
-             FROM finance.wallets w
-             JOIN finance.accounting_accounts aa ON aa.wallet_id = w.id
-            WHERE w.owner_account_id = $1 AND w.wallet_type = 'PLAYER' AND w.status = 'ACTIVE'
-              AND aa.account_scope = 'PLAYER' AND aa.account_class = 'PLAYABLE' AND aa.is_active = true
-            FOR UPDATE OF w`, [bet.player_account_id]
+        const bets = await client.query(
+          `SELECT b.id, b.player_account_id, b.status, b.stake_ledger_transaction_id
+             FROM game.bets b
+            WHERE b.round_id = $1 AND b.status = 'ACCEPTED'
+            ORDER BY b.id
+            FOR UPDATE`, [round.id]
         );
-        const playableId = playerAccount.rows[0]?.id;
-        if (!playableId) throw new Error(`Player ${bet.player_account_id} has no active PLAYABLE ledger account.`);
 
-        const selections = await client.query(
-          `SELECT bs.id, bs.selection_type, bs.selection_code, bs.stake_units,
-                  bs.contract_units, ps.payout_multiplier::text AS payout_multiplier
-             FROM game.bet_selections bs
-             LEFT JOIN game.bet_selection_payout_snapshots ps
-               ON ps.bet_selection_id = bs.id AND ps.result_number = $2
-            WHERE bs.bet_id = $1
-            ORDER BY bs.id`, [bet.id, round.result_number]
-        );
-        if (!selections.rows.length) throw new Error(`Accepted bet ${bet.id} has no selections.`);
-
-        let betWon = false;
-        for (const selection of selections.rows) {
-          const contractUnits = Number(selection.contract_units);
-          const stakeUnits = Number(selection.stake_units);
-          if (!Number.isSafeInteger(contractUnits) || contractUnits < 0 ||
-              !Number.isSafeInteger(stakeUnits) || stakeUnits <= 0) {
-            throw new Error(`Bet selection ${selection.id} contains invalid BC units.`);
+        for (const bet of bets.rows) {
+          if (!bet.stake_ledger_transaction_id) {
+            throw new Error(`Accepted bet ${bet.id} has no posted stake ledger transaction; refusing to settle unbacked stake.`);
           }
-          const multiplier = selection.payout_multiplier === null ? null : Number(selection.payout_multiplier);
-          const won = multiplier !== null;
-          const payoutUnits = won ? Math.round(contractUnits * multiplier) : 0;
-          if (!Number.isSafeInteger(payoutUnits) || payoutUnits < 0) {
-            throw new Error(`Bet selection ${selection.id} payout is outside the supported BC range.`);
-          }
-
-          const transactionType = won ? 'WINNING_PAYOUT' : 'LOSING_SETTLEMENT';
-          const description = won
-            ? `WinGo winning payout for round ${round.period_id}`
-            : `WinGo losing settlement for round ${round.period_id}`;
-          const tx = await client.query(
-            `INSERT INTO finance.ledger_transactions
-               (transaction_type, status, description, reference_type, reference_id, reason)
-             VALUES ($1, 'DRAFT', $2, 'BET_SELECTION', $3, $4)
-             RETURNING id`,
-            [transactionType, description, selection.id, `Round ${round.period_id}; result ${round.result_number}`]
+          const postedStake = await client.query(
+            `SELECT 1 FROM finance.ledger_transactions
+              WHERE id = $1 AND status = 'POSTED' AND transaction_type = 'BET_STAKE'`,
+            [bet.stake_ledger_transaction_id]
           );
-          const transactionId = tx.rows[0].id;
-          const entries: Array<{ line: number; account: string; side: 'DEBIT' | 'CREDIT'; amount: number }> = [];
-          if (contractUnits > 0) {
-            entries.push({ line: entries.length + 1, account: escrowId, side: 'DEBIT', amount: contractUnits });
+          if (!postedStake.rowCount) {
+            throw new Error(`Accepted bet ${bet.id} does not have a posted BET_STAKE transaction.`);
           }
-          if (won) {
-            if (payoutUnits > contractUnits) {
-              entries.push({ line: entries.length + 1, account: expenseId, side: 'DEBIT', amount: payoutUnits - contractUnits });
-            } else if (contractUnits > payoutUnits) {
-              entries.push({ line: entries.length + 1, account: revenueId, side: 'CREDIT', amount: contractUnits - payoutUnits });
+
+          const playerAccount = await client.query(
+            `SELECT aa.id
+               FROM finance.wallets w
+               JOIN finance.accounting_accounts aa ON aa.wallet_id = w.id
+              WHERE w.owner_account_id = $1 AND w.wallet_type = 'PLAYER' AND w.status = 'ACTIVE'
+                AND aa.account_scope = 'PLAYER' AND aa.account_class = 'PLAYABLE' AND aa.is_active = true
+              FOR UPDATE OF w`, [bet.player_account_id]
+          );
+          const playableId = playerAccount.rows[0]?.id;
+          if (!playableId) throw new Error(`Player ${bet.player_account_id} has no active PLAYABLE ledger account.`);
+
+          const selections = await client.query(
+            `SELECT bs.id, bs.selection_type, bs.selection_code, bs.stake_units,
+                    bs.contract_units, ps.payout_multiplier::text AS payout_multiplier
+               FROM game.bet_selections bs
+               LEFT JOIN game.bet_selection_payout_snapshots ps
+                 ON ps.bet_selection_id = bs.id AND ps.result_number = $2
+              WHERE bs.bet_id = $1
+              ORDER BY bs.id`, [bet.id, round.result_number]
+          );
+          if (!selections.rows.length) throw new Error(`Accepted bet ${bet.id} has no selections.`);
+
+          let betWon = false;
+          for (const selection of selections.rows) {
+            const contractUnits = Number(selection.contract_units);
+            const stakeUnits = Number(selection.stake_units);
+            if (!Number.isSafeInteger(contractUnits) || contractUnits < 0 ||
+                !Number.isSafeInteger(stakeUnits) || stakeUnits <= 0) {
+              throw new Error(`Bet selection ${selection.id} contains invalid BC units.`);
             }
-            if (payoutUnits > 0) {
-              entries.push({ line: entries.length + 1, account: playableId, side: 'CREDIT', amount: payoutUnits });
+            const multiplier = selection.payout_multiplier === null ? null : Number(selection.payout_multiplier);
+            const won = multiplier !== null;
+            const payoutUnits = won ? Math.round(contractUnits * multiplier) : 0;
+            if (!Number.isSafeInteger(payoutUnits) || payoutUnits < 0) {
+              throw new Error(`Bet selection ${selection.id} payout is outside the supported BC range.`);
             }
-            betWon = true;
-          } else if (contractUnits > 0) {
-            entries.push({ line: entries.length + 1, account: revenueId, side: 'CREDIT', amount: contractUnits });
-          }
-          if (entries.length < 2) throw new Error(`Settlement for selection ${selection.id} has no balanced ledger entries.`);
-          for (const entry of entries) {
+
+            const transactionType = won ? 'WINNING_PAYOUT' : 'LOSING_SETTLEMENT';
+            const description = won
+              ? `WinGo winning payout for round ${round.period_id}`
+              : `WinGo losing settlement for round ${round.period_id}`;
+            const tx = await client.query(
+              `INSERT INTO finance.ledger_transactions
+                 (transaction_type, status, description, reference_type, reference_id, reason)
+               VALUES ($1, 'DRAFT', $2, 'BET_SELECTION', $3, $4)
+               RETURNING id`,
+              [transactionType, description, selection.id, `Round ${round.period_id}; result ${round.result_number}`]
+            );
+            const transactionId = tx.rows[0].id;
+            const entries: Array<{ line: number; account: string; side: 'DEBIT' | 'CREDIT'; amount: number }> = [];
+            if (contractUnits > 0) {
+              entries.push({ line: entries.length + 1, account: escrowId, side: 'DEBIT', amount: contractUnits });
+            }
+            if (won) {
+              if (payoutUnits > contractUnits) {
+                entries.push({ line: entries.length + 1, account: expenseId, side: 'DEBIT', amount: payoutUnits - contractUnits });
+              } else if (contractUnits > payoutUnits) {
+                entries.push({ line: entries.length + 1, account: revenueId, side: 'CREDIT', amount: contractUnits - payoutUnits });
+              }
+              if (payoutUnits > 0) {
+                entries.push({ line: entries.length + 1, account: playableId, side: 'CREDIT', amount: payoutUnits });
+              }
+              betWon = true;
+            } else if (contractUnits > 0) {
+              entries.push({ line: entries.length + 1, account: revenueId, side: 'CREDIT', amount: contractUnits });
+            }
+            if (entries.length < 2) throw new Error(`Settlement for selection ${selection.id} has no balanced ledger entries.`);
+            for (const entry of entries) {
+              await client.query(
+                `INSERT INTO finance.ledger_entries
+                   (transaction_id, line_number, accounting_account_id, entry_side, amount_units)
+                 VALUES ($1, $2, $3, $4, $5)`,
+                [transactionId, entry.line, entry.account, entry.side, entry.amount]
+              );
+            }
+            await client.query(`SELECT finance.post_ledger_transaction($1)`, [transactionId]);
             await client.query(
-              `INSERT INTO finance.ledger_entries
-                 (transaction_id, line_number, accounting_account_id, entry_side, amount_units)
-               VALUES ($1, $2, $3, $4, $5)`,
-              [transactionId, entry.line, entry.account, entry.side, entry.amount]
+              `INSERT INTO game.bet_settlements
+                 (bet_selection_id, round_id, outcome, stake_units, payout_units, ledger_transaction_id, settlement_version)
+               VALUES ($1, $2, $3, $4, $5, $6, 'wt-ledger-settlement-v1')`,
+              [selection.id, round.id, won ? 'WON' : 'LOST', stakeUnits, payoutUnits, transactionId]
             );
           }
-          await client.query(`SELECT finance.post_ledger_transaction($1)`, [transactionId]);
+
+          const finalBetStatus = betWon ? 'WON' : 'LOST';
           await client.query(
-            `INSERT INTO game.bet_settlements
-               (bet_selection_id, round_id, outcome, stake_units, payout_units, ledger_transaction_id, settlement_version)
-             VALUES ($1, $2, $3, $4, $5, $6, 'wt-ledger-settlement-v1')`,
-            [selection.id, round.id, won ? 'WON' : 'LOST', stakeUnits, payoutUnits, transactionId]
+            `UPDATE game.bets SET status = $2, settled_at = now()
+              WHERE id = $1 AND status = 'ACCEPTED'`, [bet.id, finalBetStatus]
+          );
+          await client.query(
+            `INSERT INTO game.bet_status_history
+               (bet_id, old_status, new_status, changed_by_type, reason)
+             VALUES ($1, 'ACCEPTED', $2, 'WORKER', 'Automatic WinGo result settlement')`,
+            [bet.id, finalBetStatus]
           );
         }
 
-        const finalBetStatus = betWon ? 'WON' : 'LOST';
+        const remaining = await client.query(
+          `SELECT count(*)::int AS count FROM game.bets WHERE round_id = $1 AND status = 'ACCEPTED'`, [round.id]
+        );
+        if (Number(remaining.rows[0].count) !== 0) {
+          throw new Error(`Round ${round.period_id} still has unsettled accepted bets.`);
+        }
         await client.query(
-          `UPDATE game.bets SET status = $2, settled_at = now()
-            WHERE id = $1 AND status = 'ACCEPTED'`, [bet.id, finalBetStatus]
+          `UPDATE game.game_rounds
+              SET status = 'SETTLED', published_at = COALESCE(published_at, now())
+            WHERE id = $1 AND status = 'DRAWING'`, [round.id]
         );
         await client.query(
-          `INSERT INTO game.bet_status_history
-             (bet_id, old_status, new_status, changed_by_type, reason)
-           VALUES ($1, 'ACCEPTED', $2, 'WORKER', 'Automatic WinGo result settlement')`,
-          [bet.id, finalBetStatus]
+          `INSERT INTO game.game_round_events
+             (round_id, event_type, old_status, new_status, actor_type, reason, event_data)
+           VALUES ($1, 'ROUND_SETTLED_AND_PUBLISHED', 'DRAWING', 'SETTLED', 'WORKER',
+                   'All accepted bets were settled with posted ledger transactions', $2::jsonb)`,
+          [round.id, JSON.stringify({ result_number: Number(round.result_number), settled_bets: bets.rowCount || 0 })]
         );
+        settledRounds += 1;
+        console.info(`[worker] round settled and published period=${round.period_id} bets=${bets.rowCount || 0}`);
+      } catch (error) {
+        await client.query("ROLLBACK TO SAVEPOINT settle_one_round");
+        console.error(
+          `[worker] round settlement failed period=${round.period_id}; other due rounds will continue:`,
+          error instanceof Error ? error.message : String(error)
+        );
+      } finally {
+        await client.query("RELEASE SAVEPOINT settle_one_round");
       }
-
-      const remaining = await client.query(
-        `SELECT count(*)::int AS count FROM game.bets WHERE round_id = $1 AND status = 'ACCEPTED'`, [round.id]
-      );
-      if (Number(remaining.rows[0].count) !== 0) {
-        throw new Error(`Round ${round.period_id} still has unsettled accepted bets.`);
-      }
-      await client.query(
-        `UPDATE game.game_rounds
-            SET status = 'SETTLED', published_at = COALESCE(published_at, now())
-          WHERE id = $1 AND status = 'DRAWING'`, [round.id]
-      );
-      await client.query(
-        `INSERT INTO game.game_round_events
-           (round_id, event_type, old_status, new_status, actor_type, reason, event_data)
-         VALUES ($1, 'ROUND_SETTLED_AND_PUBLISHED', 'DRAWING', 'SETTLED', 'WORKER',
-                 'All accepted bets were settled with posted ledger transactions', $2::jsonb)`,
-        [round.id, JSON.stringify({ result_number: Number(round.result_number), settled_bets: bets.rowCount || 0 })]
-      );
-      settledRounds += 1;
-      console.info(`[worker] round settled and published period=${round.period_id} bets=${bets.rowCount || 0}`);
     }
     return settledRounds;
   });
