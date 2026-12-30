@@ -81,7 +81,9 @@ export default function PlayPage() {
   const [betSubmitting, setBetSubmitting] = useState(false);
   const [betMessage, setBetMessage] = useState("");
   const [pendingBetKey, setPendingBetKey] = useState<string | null>(null);
-  const [settlementNotice, setSettlementNotice] = useState<MyBet | null>(null);
+  const [settlementNotices, setSettlementNotices] = useState<MyBet[]>([]);
+  const settlementNotice = settlementNotices[0] ?? null;
+  const dismissSettlementNotice = () => setSettlementNotices(current => current.slice(1));
   const seenBetStatuses = useRef<Map<string, string>>(new Map());
   const firstBetsLoad = useRef(true);
   const total = useMemo(() => amount * multiplier * quantity, [amount, multiplier, quantity]);
@@ -161,11 +163,16 @@ export default function PlayPage() {
         for (const bet of bets) seenBetStatuses.current.set(bet.id, bet.status);
         firstBetsLoad.current = false;
       } else {
-        const newlySettled = bets.find((bet) => {
+        const newlySettled = bets.filter((bet) => {
           const previous = seenBetStatuses.current.get(bet.id);
           return previous === "ACCEPTED" && (bet.status === "WON" || bet.status === "LOST");
         });
-        if (newlySettled) setSettlementNotice(newlySettled);
+        if (newlySettled.length) {
+          setSettlementNotices(current => {
+            const queuedIds = new Set(current.map(item => item.id));
+            return [...current, ...newlySettled.filter(item => !queuedIds.has(item.id))];
+          });
+        }
         for (const bet of bets) seenBetStatuses.current.set(bet.id, bet.status);
       }
       setMyBets(bets);
@@ -278,9 +285,9 @@ export default function PlayPage() {
         <p className="preview-disclaimer">{betMessage || (authenticated ? "Your stake is deducted only after the server accepts the bet." : "Sign in to place a bet. No BC is deducted before acceptance.")}</p>
       </section>
     </div>}
-    {settlementNotice && <div className="wg-settlement-backdrop" role="presentation" onClick={() => setSettlementNotice(null)}>
+    {settlementNotice && <div className="wg-settlement-backdrop" role="presentation" onClick={dismissSettlementNotice}>
       <section className={`wg-settlement-card ${settlementNotice.status === "WON" ? "is-won" : "is-lost"}`} role="dialog" aria-modal="true" aria-labelledby="settlementTitle" onClick={(e) => e.stopPropagation()}>
-        <button className="wg-settlement-close" type="button" onClick={() => setSettlementNotice(null)} aria-label="Close">×</button>
+        <button className="wg-settlement-close" type="button" onClick={dismissSettlementNotice} aria-label="Close">×</button>
         <span className="wg-settlement-icon">{settlementNotice.status === "WON" ? "✓" : "×"}</span>
         <span className="eyebrow">WINGO RESULT</span>
         <h2 id="settlementTitle">{settlementNotice.status === "WON" ? "Congratulations! You won" : "Better luck next time"}</h2>
@@ -292,7 +299,7 @@ export default function PlayPage() {
           <span>Stake<strong>{Number(settlementNotice.total_stake_units).toLocaleString("en-IN")} BC</strong></span>
           <span>Result<strong>{settlementNotice.result_number ?? "—"}</strong></span>
         </div>
-        <button className="wg-settlement-ok" type="button" onClick={() => { setSettlementNotice(null); void loadMyBets(); }}>Continue</button>
+        <button className="wg-settlement-ok" type="button" onClick={() => { dismissSettlementNotice(); void loadMyBets(); }}>Continue</button>
       </section>
     </div>}
   </div>;
