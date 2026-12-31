@@ -29,10 +29,15 @@ export async function register(): Promise<void> {
         globalState.__wooTitanWingoLoopStarted = true;
 
         const run = async () => {
+          // Keep startup recovery enabled until a complete cycle succeeds.
+          // If the database is temporarily unavailable, the next attempt must
+          // still treat rounds missed during downtime as expired.
+          let startupRecovery = true;
           while (!stopping) {
             const startedAt = Date.now();
             try {
-              await runWingoCycle(pool);
+              await runWingoCycle(pool, { startupRecovery });
+              startupRecovery = false;
             } catch (error) {
               console.error("[wingo-engine] background cycle failed:", error instanceof Error ? error.message : String(error));
             }
