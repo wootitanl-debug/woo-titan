@@ -327,7 +327,7 @@ async function commitSeeds(pool: Pool, key: Buffer): Promise<number> {
  */
 const MISSED_ROUND_GRACE_SECONDS = 15;
 
-async function cancelMissedRounds(pool: Pool): Promise<number> {
+async function cancelMissedRounds(pool: Pool, graceSeconds = MISSED_ROUND_GRACE_SECONDS): Promise<number> {
   return inTransaction(pool, async client => {
     const missed = await client.query(
       `SELECT r.id, r.period_id, r.status,
@@ -344,7 +344,7 @@ async function cancelMissedRounds(pool: Pool): Promise<number> {
         ORDER BY r.draw_at, r.id
         LIMIT 100
         FOR UPDATE OF r SKIP LOCKED`,
-      [MISSED_ROUND_GRACE_SECONDS]
+      [graceSeconds]
     );
 
     for (const round of missed.rows) {
@@ -380,7 +380,7 @@ async function cancelMissedRounds(pool: Pool): Promise<number> {
       }
     }
     if (missed.rows.length) {
-      console.warn(`[wingo-engine] cancelled missed rounds=${missed.rows.length} grace_seconds=${MISSED_ROUND_GRACE_SECONDS}`);
+      console.warn(`[wingo-engine] cancelled missed rounds=${missed.rows.length} grace_seconds=${graceSeconds}`);
     }
     return missed.rows.length;
   });
@@ -869,7 +869,7 @@ async function refundSuspendedRounds(pool: Pool): Promise<number> {
  * Run one idempotent WinGo processing cycle inside the existing web service.
  * Database row locks and SKIP LOCKED protect concurrent page/API requests.
  */
-export async function runWingoCycle(pool: Pool): Promise<{
+export async function runWingoCycle(pool: Pool, options: { startupRecovery?: boolean } = {}): Promise<{
   created: number;
   committed: number;
   transitions: number;
@@ -880,7 +880,14 @@ export async function runWingoCycle(pool: Pool): Promise<{
 }> {
   const key = encryptionKey();
   const created = await createScheduledRounds(pool);
-  const cancelled = await cancelMissedRounds(pool);
+  // On the first successful cycle after process startup, every round whose
+  // draw time has already passed expired while this process was unavailable.
+  // Cancel those rounds before result generation so wake-up never publishes
+  // stale outcomes. Normal live cycles retain the short jitter grace period.
+  const cancelled = await cancelMissedRounds(
+    pool,
+    options.startupRecovery ? 0 : MISSED_ROUND_GRACE_SECONDS
+  );
   const committed = await commitSeeds(pool, key);
   const transitions = await advanceRoundStatuses(pool);
   const generated = await generateDueResults(pool, key);
