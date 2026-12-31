@@ -318,6 +318,74 @@ async function commitSeeds(pool: Pool, key: Buffer): Promise<number> {
   });
 }
 
+/**
+ * Cancel rounds that passed their draw time without a generated result.
+ * A short grace period avoids treating normal scheduler jitter as downtime.
+ * Accepted stakes are refunded by refundSuspendedRounds() before the round
+ * is finally marked CANCELLED. Rounds with no accepted bets are cancelled
+ * immediately. This prevents wake-up recovery from publishing stale results.
+ */
+const MISSED_ROUND_GRACE_SECONDS = 15;
+
+async function cancelMissedRounds(pool: Pool): Promise<number> {
+  return inTransaction(pool, async client => {
+    const missed = await client.query(
+      `SELECT r.id, r.period_id, r.status,
+              EXISTS (
+                SELECT 1 FROM game.bets b
+                 WHERE b.round_id = r.id AND b.status = 'ACCEPTED'
+              ) AS has_accepted_bets
+         FROM game.game_rounds r
+        WHERE r.status IN ('SCHEDULED','BETTING_OPEN','BETTING_CLOSED','DRAWING')
+          AND r.draw_at <= clock_timestamp() - ($1::int * interval '1 second')
+          AND NOT EXISTS (
+            SELECT 1 FROM game.game_round_results gr WHERE gr.round_id = r.id
+          )
+        ORDER BY r.draw_at, r.id
+        LIMIT 100
+        FOR UPDATE OF r SKIP LOCKED`,
+      [MISSED_ROUND_GRACE_SECONDS]
+    );
+
+    for (const round of missed.rows) {
+      if (round.has_accepted_bets) {
+        await client.query(
+          `UPDATE game.game_rounds
+              SET status = 'SUSPENDED'
+            WHERE id = $1`,
+          [round.id]
+        );
+        await client.query(
+          `INSERT INTO game.game_round_events
+             (round_id, event_type, old_status, new_status, actor_type, reason, event_data)
+           VALUES ($1, 'ROUND_SUSPENDED', $2, 'SUSPENDED', 'WORKER',
+                   'Round expired during service downtime; accepted bets will be refunded', $3::jsonb)`,
+          [round.id, round.status, JSON.stringify({ period_id: round.period_id, refund_reason: 'SYSTEM_INTERRUPTION' })]
+        );
+      } else {
+        await client.query(
+          `UPDATE game.game_rounds
+              SET status = 'CANCELLED',
+                  cancellation_reason = 'SYSTEM_INTERRUPTION: Round expired during service downtime'
+            WHERE id = $1`,
+          [round.id]
+        );
+        await client.query(
+          `INSERT INTO game.game_round_events
+             (round_id, event_type, old_status, new_status, actor_type, reason, event_data)
+           VALUES ($1, 'ROUND_CANCELLED', $2, 'CANCELLED', 'WORKER',
+                   'Round expired during service downtime; no accepted bets required refund', $3::jsonb)`,
+          [round.id, round.status, JSON.stringify({ period_id: round.period_id, refund_reason: 'SYSTEM_INTERRUPTION' })]
+        );
+      }
+    }
+    if (missed.rows.length) {
+      console.warn(`[wingo-engine] cancelled missed rounds=${missed.rows.length} grace_seconds=${MISSED_ROUND_GRACE_SECONDS}`);
+    }
+    return missed.rows.length;
+  });
+}
+
 async function advanceRoundStatuses(pool: Pool): Promise<number> {
   return inTransaction(pool, async client => {
     const opened = await client.query(
@@ -776,10 +844,17 @@ async function refundSuspendedRounds(pool: Pool): Promise<number> {
         );
       }
       await client.query(
+        `UPDATE game.game_rounds
+            SET status = 'CANCELLED',
+                cancellation_reason = 'SYSTEM_INTERRUPTION: Round expired during service downtime; all accepted bets refunded'
+          WHERE id = $1 AND status = 'SUSPENDED'`,
+        [round.id]
+      );
+      await client.query(
         `INSERT INTO game.game_round_events
            (round_id, event_type, old_status, new_status, actor_type, reason, event_data)
-         VALUES ($1, 'ROUND_BETS_REFUNDED', 'SUSPENDED', 'SUSPENDED', 'WORKER',
-                 'All accepted stakes were returned after the round was suspended', $2::jsonb)`,
+         VALUES ($1, 'ROUND_BETS_REFUNDED', 'SUSPENDED', 'CANCELLED', 'WORKER',
+                 'All accepted stakes were returned and the missed round was cancelled', $2::jsonb)`,
         [round.id, JSON.stringify({ refund_reason: round.refund_reason, refunded_bets: bets.rowCount || 0 })]
       );
       refundedRounds += 1;
@@ -801,16 +876,18 @@ export async function runWingoCycle(pool: Pool): Promise<{
   generated: number;
   settled: number;
   refunded: number;
+  cancelled: number;
 }> {
   const key = encryptionKey();
   const created = await createScheduledRounds(pool);
+  const cancelled = await cancelMissedRounds(pool);
   const committed = await commitSeeds(pool, key);
   const transitions = await advanceRoundStatuses(pool);
   const generated = await generateDueResults(pool, key);
   const settled = await settleDueRounds(pool);
   const refunded = await refundSuspendedRounds(pool);
-  if (created || committed || transitions || generated || settled || refunded) {
-    console.info(`[wingo-engine] cycle created=${created} committed=${committed} transitions=${transitions} generated=${generated} settled=${settled} refunded=${refunded}`);
+  if (created || committed || transitions || generated || settled || refunded || cancelled) {
+    console.info(`[wingo-engine] cycle created=${created} cancelled=${cancelled} committed=${committed} transitions=${transitions} generated=${generated} settled=${settled} refunded=${refunded}`);
   }
-  return { created, committed, transitions, generated, settled, refunded };
+  return { created, cancelled, committed, transitions, generated, settled, refunded };
 }
