@@ -94,7 +94,7 @@ export async function GET(request: NextRequest) {
              verification.verified_at,
              ROW_NUMBER() OVER (
                PARTITION BY gm.mode_code
-               ORDER BY r.published_at DESC, r.id DESC
+               ORDER BY r.published_at DESC, r.draw_at DESC, r.id DESC
              ) AS position
            FROM game.game_rounds r
            JOIN game.game_modes gm ON gm.id = r.game_mode_id
@@ -119,7 +119,7 @@ export async function GET(request: NextRequest) {
                 verification_status, commitment_valid, derivation_valid, verified_at
            FROM published
           WHERE position <= 20
-          ORDER BY mode_code, published_at DESC`,
+          ORDER BY mode_code, published_at DESC, draw_at DESC`,
         [requestedMode]
       )
     ]);
