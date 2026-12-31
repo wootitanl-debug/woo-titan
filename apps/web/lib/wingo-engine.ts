@@ -646,7 +646,7 @@ async function settleDueRounds(pool: Pool): Promise<number> {
         }
         await client.query(
           `UPDATE game.game_rounds
-              SET status = 'SETTLED', published_at = COALESCE(published_at, now())
+              SET status = 'SETTLED', published_at = COALESCE(published_at, clock_timestamp())
             WHERE id = $1 AND status = 'DRAWING'`, [round.id]
         );
         await client.query(
