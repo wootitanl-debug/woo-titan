@@ -45,7 +45,6 @@ export async function GET(request: NextRequest) {
       summary: summary.rows[0],
       rounds: rounds.rows,
       roundsEnabled: controls.rows.length ? controls.rows[0].setting_value === true || controls.rows[0].setting_value === "true" : true,
-      schedulerNote: "Round creation and lifecycle transitions require the separate trusted game scheduler. This console displays stored round records only."
     }, { headers: { "Cache-Control": "no-store" } });
   } catch (e) {
     console.error("Admin WinGo operations load failed:", (e as { code?: string }).code || "database_error");
