@@ -54,7 +54,7 @@ export default function WinGoFairnessControlPage() {
       {error && <div className="wt-admin-notice">{error}</div>}
       <section className="wt-admin-panel">
         <div className="wt-admin-panel-heading"><div><h2>Active Outcome Probability</h2>
-          <p>Read-only configuration currently used by the trusted result worker.</p></div>
+          <p>Read-only configuration currently used by the in-process WinGo engine.</p></div>
           <span className="wt-admin-role-pill good">READ ONLY</span></div>
         {loading ? <div className="wt-ops-empty">Loading active probability version…</div> : !data?.probability ?
           <div className="wt-ops-empty">No active probability version is configured.</div> :
@@ -78,13 +78,13 @@ export default function WinGoFairnessControlPage() {
             <td><b>{round.period_id}</b><small>{round.display_name}</small></td>
             <td><span className="wt-ops-pill warn">{round.status.replaceAll("_"," ")}</span></td>
             <td>{when(round.betting_closes_at)}</td>
-            <td><b>{shortHash(round.commitment_hash)}</b><small>{round.commitment_algorithm || "Awaiting worker commitment"}</small><small>{when(round.committed_at)}</small></td>
+            <td><b>{shortHash(round.commitment_hash)}</b><small>{round.commitment_algorithm || "Awaiting engine commitment"}</small><small>{when(round.committed_at)}</small></td>
             <td>{round.commitment_snapshot?.probability_version_id || "Not yet committed"}</td>
           </tr>)}</tbody></table></div>}
       </section>
       <section className="wt-admin-panel">
         <div className="wt-admin-panel-heading"><div><h2>Fairness Audit Trail</h2>
-          <p>Recent worker-generated commitments, result finalizations and suspensions.</p></div><span className="wt-admin-role-pill">AUDIT LOG</span></div>
+          <p>Recent engine-generated commitments, result finalizations and suspensions.</p></div><span className="wt-admin-role-pill">AUDIT LOG</span></div>
         {loading ? <div className="wt-ops-empty">Loading audit events…</div> : !data?.audit.length ?
           <div className="wt-ops-empty">No fairness events have been recorded yet.</div> :
           <div className="wt-ops-table-wrap"><table className="wt-ops-table"><thead><tr>
@@ -95,7 +95,7 @@ export default function WinGoFairnessControlPage() {
             <td>{event.reason || (event.event_data?.commitment_hash ? shortHash(String(event.event_data.commitment_hash)) : "Recorded")}</td>
           </tr>)}</tbody></table></div>}
       </section>
-      <div className="wt-ops-note">{data?.policy || "Outcomes are derived by the trusted worker from a committed seed and probability snapshot. Manual outcome selection is disabled."}</div>
+      <div className="wt-ops-note">{data?.policy || "Outcomes are derived by the in-process engine from a committed seed and probability snapshot. Manual outcome selection is disabled."}</div>
       <p className="wt-admin-footer">WOO TITAN · PROBABILITY & FAIRNESS AUDIT</p>
     </div>
   </section></main>;
