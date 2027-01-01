@@ -1,6 +1,6 @@
 name: Generate pnpm lockfile
 
-on:
+"on":
   workflow_dispatch:
 
 permissions:
