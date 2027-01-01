@@ -1,5 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getPool } from "../../../../../lib/auth";
+import {
+  consumeRateLimit,
+  getPool,
+  hasSameOrigin,
+  requestRateKey
+} from "../../../../../lib/auth";
 import { getAdminSession } from "../../../../../lib/admin-auth";
 export const runtime="nodejs";
 export const dynamic="force-dynamic";
@@ -51,9 +56,19 @@ export async function GET(req:NextRequest,ctx:Context){
 
 export async function PATCH(req:NextRequest,ctx:Context){
  const admin=await getAdminSession(req);if(!admin)return NextResponse.json({error:"Admin session expired."},{status:401});
+ if(!hasSameOrigin(req))return NextResponse.json({error:"Request could not be verified."},{status:403});
+ const rate=consumeRateLimit(`admin-player:${admin.accountId}:${requestRateKey(req)}`,20,60_000);
+ if(!rate.allowed)return NextResponse.json({error:"Too many player-management requests. Please wait and try again."},{status:429,headers:{"Retry-After":String(rate.retryAfterSeconds)}});
+ const contentLength=Number(req.headers.get("content-length")||0);
+ if(contentLength>12_000)return NextResponse.json({error:"Request is too large."},{status:413});
  const {id}=await ctx.params;
- let body:{action?:string;reason?:string;note?:string};
- try{body=await req.json()}catch{return NextResponse.json({error:"Invalid request."},{status:400});}
+ let raw:unknown;
+ try{raw=await req.json()}catch{return NextResponse.json({error:"Invalid request."},{status:400});}
+ if(!raw||typeof raw!=="object"||Array.isArray(raw))return NextResponse.json({error:"Invalid request."},{status:400});
+ const input=raw as Record<string,unknown>;
+ if((input.action!==undefined&&typeof input.action!=="string")||(input.reason!==undefined&&typeof input.reason!=="string")||(input.note!==undefined&&typeof input.note!=="string"))return NextResponse.json({error:"Invalid request."},{status:400});
+ if(JSON.stringify(raw).length>12_000)return NextResponse.json({error:"Request is too large."},{status:413});
+ const body=input as {action?:string;reason?:string;note?:string};
  const pool=getPool();
  const client=await pool.connect();
  try{
